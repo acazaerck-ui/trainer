@@ -77,6 +77,16 @@ input[type=checkbox]{width:auto;padding:0}
 .bias.on{display:flex}
 .bias button{width:30px;height:30px;padding:0;border-radius:15px;font-size:17px;line-height:1}
 .bias span{min-width:3.2em;text-align:center}
+.bias.blk button{width:auto;min-width:38px;padding:0 10px;font-size:14px}
+/* what comes next (last 15 s of a block) and how the block went (a few s after a change) */
+.leftcol{position:relative}
+.nextup{position:absolute;left:0;bottom:100%;margin-bottom:12px;background:var(--slab);border-radius:16px;padding:10px 16px;
+        font-size:clamp(15px,1.8vw,20px);line-height:1.35;opacity:0;transform:translateY(6px);transition:opacity .35s,transform .35s;pointer-events:none;max-width:100%}
+.nextup.in{opacity:1;transform:none}
+.nextup .k{font-size:12px;color:var(--mute);display:block;margin-bottom:2px;letter-spacing:.02em}
+.nextup b{font-weight:600}
+.nextup .cnt{font-family:var(--round);font-weight:600;color:var(--warn);margin-left:10px}
+.blkavg{margin-top:8px;min-height:1.2em}
 .rpmgoal{font-size:clamp(15px,1.7vw,20px);color:var(--mute);margin-bottom:8px}
 .rpmgoal b{color:var(--paper);font-weight:600}
 .hint2{font-size:clamp(22px,2.8vw,34px);font-weight:600;color:var(--over);min-height:1.2em;margin-bottom:6px}
@@ -219,9 +229,11 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
 </div>
 
 <div class="stage">
-  <div>
+  <div class="leftcol">
+    <div class="nextup" id="nextUp"></div>
     <div class="lab">Vermogen</div>
     <div class="num" id="pw">0</div>
+    <div class="lab blkavg" id="blkAvg"></div>
   </div>
   <div class="right">
     <div class="block" id="block">Klaar om te starten</div>
@@ -235,6 +247,7 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
     <div class="lab" id="leftLab">resterend in dit blok</div>
     <div class="lab ridelab" id="rideLab"></div>
     <div class="bias" id="bias"><button id="bMin" aria-label="iets lichter">−</button><span id="bVal">100%</span><button id="bPlus" aria-label="iets zwaarder">+</button></div>
+    <div class="bias blk" id="blkCtl"><button id="bBack" title="vorig blok (of dit blok opnieuw)">⏮</button><button id="bMore" title="dit blok 1 minuut langer">+1 min</button><button id="bSkip" title="naar het volgende blok">⏭</button></div>
   </div>
   <div class="band">
       <div class="track"><div class="zone" id="zone"></div><div class="mark" id="mark" style="left:50%"></div></div>
@@ -276,6 +289,7 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
       <label class="row"><span>Stem en signaaltjes</span><input type="checkbox" id="voice" class="switch" checked></label>
       <label class="row"><span>Aanmoedigingen<span class="statinfo" style="display:block;margin:2px 0 0">uit: enkel blokwissels, tips en bijsturen</span></span><input type="checkbox" id="cheer" class="switch" checked></label>
       <div class="row"><span>Stem</span><span class="rowr"><select id="vSel"></select><button id="vTest">Beluister</button></span></div>
+      <div class="row"><span>Kalibratie<span class="statinfo" id="calInfo" style="display:block;margin:2px 0 0"></span></span><button id="calDone">Net gekalibreerd</button></div>
       <div class="row"><span>Gewicht</span><span class="rowr"><input type="number" id="kg" min="40" max="160" step="1" style="width:76px;text-align:right"> kg</span></div>
     </div>
     <p class="foot">Snelheid en afstand komen uit je watt en je gewicht, zoals op een vlakke weg in Zwift.</p>
@@ -768,13 +782,50 @@ function setBias(d){
 }
 async function target(w){wantW=w;if(!cp||edgeOn())return;await cpSend(ergBytes(w));}
 
+/* block buttons (only when the iPad steers): back = restart this block, or the previous one in the first 10 s
+   (so a skip by mistake is undone by tapping back at once); +1 min = this block a minute longer; skip = next block.
+   planT stays the planned length, so skipping does not make a plan ride count as done */
+let jump=false,soft=null,upBeep=-1,bs=null,prevBs=null,prevUntil=0,calTip=false,planT=0;
+function blkBack(){
+  if(!run||paused||edgeOn())return;
+  const now=Date.now(),el=(now-sT0)/1000;
+  total+=el;
+  if(el<10&&i>0){i--;total+=WORKOUT[i].min*60;}
+  sT0=now;jump=true;tick();
+}
+function blkMore(){
+  if(!run||edgeOn())return;
+  const s=WORKOUT[i];s.min+=1;s.plus=(s.plus||0)+1;total+=60;last=false;
+  note("Dit blok 1 minuut langer.",2500);tick();
+}
+function blkSkip(){
+  if(!run||paused||edgeOn())return;
+  const now=Date.now();
+  total-=Math.max(0,WORKOUT[i].min*60-(now-sT0)/1000);
+  sT0=now-WORKOUT[i].min*60000;tick();
+}
+$("bBack").onclick=blkBack;$("bMore").onclick=blkMore;$("bSkip").onclick=blkSkip;
+/* a short beep for the 3-2-1 before a block change */
+function beep(hi){
+  if(!actx||!$("voice").checked)return;
+  try{const n=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();
+    o.type="sine";o.frequency.value=hi?1320:660;g.gain.setValueAtTime(0,n);g.gain.linearRampToValueAtTime(.1,n+.01);
+    g.gain.exponentialRampToValueAtTime(.001,n+.18);o.connect(g).connect(actx.destination);o.start(n);o.stop(n+.2);}catch(e){}
+}
+const blkLine=b=>b&&b.n?Math.round(b.p/b.n)+" W · "+Math.round(b.c/b.n)+" rpm"+(b.hn?" · "+Math.round(b.h/b.hn)+" bpm":""):"";
+/* calibration: a spindown in the Tacx app about once a month keeps the watts honest */
+const calDays=()=>{try{const v=localStorage.getItem("kalib");return v?Math.floor((Date.now()-new Date(v))/864e5):null;}catch(e){return null;}};
+function calShow(){const d=calDays();$("calInfo").textContent=d===null?"nog niet ingevuld; spindown in de Tacx-app, ongeveer 1 keer per maand":d===0?"vandaag gedaan":"laatst "+d+(d===1?" dag":" dagen")+" geleden"+(d>30?", tijd voor een spindown":"");}
+$("calDone").onclick=()=>{try{localStorage.setItem("kalib",new Date().toISOString());}catch(e){}calShow();};
+calShow();
+
 /* the face: number, colour, band */
 /* during a ride the big number and the marker move once a second (set in tick), not on every reading:
    number = 3 s average, marker = 5 s average with a slow slide */
 let shownP=0,markP=0;
 function steady(){shownP=pw3();markP=Math.round(avgP(5))||shownP;}
 function face(){
-  const t=run?tw(WORKOUT[i]):0;
+  const t=run?(soft&&wantW?wantW:tw(WORKOUT[i])):0;
   const p3=run&&!paused?shownP:pw3();
   $("pw").textContent=p3||"0";
   $("cd").textContent=cad?Math.round(cad):"0";
@@ -790,11 +841,11 @@ function face(){
     document.body.style.setProperty("--state",COL.idle);
     $("zone").style.display="none";$("mark").style.display="none";
     $("goal").textContent="";$("e0").textContent="";$("e1").textContent="";
-    $("bias").classList.remove("on");
+    $("bias").classList.remove("on");$("blkCtl").classList.remove("on");
     return;
   }
   $("zone").style.display="";$("mark").style.display="";
-  $("bias").classList.toggle("on",!edgeOn());
+  $("bias").classList.toggle("on",!edgeOn());$("blkCtl").classList.toggle("on",!edgeOn()&&!isTest());
   const st=p3<t*.95?COL.under:p3>t*1.05?COL.over:COL.on;
   document.body.style.setProperty("--state",st);
   const w=Math.max(40,t*.35),lo=t-w,hi=t+w;            /* window around the target, wide enough to stay calm */
@@ -924,7 +975,9 @@ function pause(at){
 function resume(){
   if(!paused)return;
   const d=Date.now()-paused;t0+=d;sT0+=d;paused=null;$("ringWrap").classList.remove("paused");
-  note("We rijden weer.",3000);
+  /* after a real pause the Tacx does not slam back to full watts: 60% and up to 100% in 25 s */
+  if(d>20000&&!edgeOn()&&!isTest()){soft=Date.now();target(Math.round(tw(WORKOUT[i])*.6));note("We rijden weer. Rustig opbouwen.",3000);}
+  else note("We rijden weer.",3000);
 }
 /* a soft two-tone signal at the end of a piece or block (sound needs one tap first on the iPad) */
 addEventListener("pointerdown",()=>{if(!actx){try{actx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}});
@@ -952,7 +1005,9 @@ function go(){
   ftmsLog=ftmsLog.filter(x=>x.at>Date.now()-30000);  /* the Edge may set its first target just before the start */
   $("pStart").classList.remove("show");
   if(edgeOn())guess={};   /* the Edge runs the workout: start from the chosen card and check it on the way */
-  run=true;t0=Date.now();i=0;sT0=Date.now();S=[];zoneS=0;secs=0;kj=0;dist=0;half=last=false;total=sumT();
+  WORKOUT.forEach(s=>{if(s.plus){s.min-=s.plus;delete s.plus;}});
+  jump=false;soft=null;upBeep=-1;bs=prevBs=null;prevUntil=0;calTip=false;$("nextUp").classList.remove("in");$("blkAvg").textContent="";
+  run=true;t0=Date.now();i=0;sT0=Date.now();S=[];zoneS=0;secs=0;kj=0;dist=0;half=last=false;total=planT=sumT();
   $("start").disabled=true;$("stop").disabled=false;
   $("pSetup").classList.remove("show");$("pEnd").classList.remove("show");
   $("leftLab").textContent="resterend in dit blok";
@@ -970,7 +1025,7 @@ addEventListener("keydown",e=>{if(e.code==="Space"&&e.target.tagName!=="INPUT"){
   e.preventDefault();run?end(false):(!$("start").disabled&&tDev&&tDev.__ready&&go());}});
 
 function end(done){
-  run=false;stopClock();target(0);stayAwake(false);
+  run=false;stopClock();target(0);stayAwake(false);soft=null;$("nextUp").classList.remove("in");$("blkAvg").textContent="";
   paused=null;armed=false;$("start").textContent="Start";$("ringWrap").classList.remove("paused");
   $("segs").innerHTML="";
   $("edge").disabled=false;
@@ -1110,8 +1165,10 @@ function tick(){
     if(okW)zoneS++;
     if(okW&&okC){streak++;if(streak>best)best=streak;}else streak=0;
     S.push({p:power,c:Math.round(cad),h:hrNow(),d:dist,b:i,t:new Date(t0+secs*1000).toISOString()});
+    if(!bs||bs.b!==i)bs={b:i,name:sb.name,n:0,p:0,c:0,h:0,hn:0};
+    const hh=hrNow();bs.n++;bs.p+=power;bs.c+=cad;if(hh){bs.h+=hh;bs.hn++;}
   }
-  let moved=false;
+  let moved=jump;jump=false;
   while(now-sT0>=WORKOUT[i].min*60000){
     sT0+=WORKOUT[i].min*60000;i++;moved=true;
     if(i>=WORKOUT.length){chime();return end(true);}
@@ -1119,11 +1176,31 @@ function tick(){
   const s=WORKOUT[i],el=(now-sT0)/1000,len=s.min*60,rest=len-el;
   const n=segN(len),sl=len/n,k=Math.min(n-1,Math.floor(el/sl)),segRest=sl*(k+1)-el;
   if(moved){
-    half=el>=len/2;last=rest<=60;segK=k;target(tw(s));chime();
+    if(bs&&bs.b!==i&&bs.n>=20){prevBs=bs;prevUntil=now+9000;}
+    bs=null;upBeep=-1;
+    half=el>=len/2;last=rest<=60;segK=k;if(!soft)target(tw(s));chime();
     const mid=Math.round((s.rpm[0]+s.rpm[1])/2);
     if(isTest())say("Nu "+tw(s)+" watt.");else
     say(pick(NEXT)+" Nu "+s.min+" minuten "+s.name.replace(/^\d+ · /,"").toLowerCase()+", cadans rond "+mid+(n>1?", in "+n+" stukjes.":"."));
   }else if(k>segK){segK=k;chime();say(pick(STUK)+" Nog "+(n-k)+(n-k===1?" stukje":" stukjes")+" in dit blok.");}
+  /* after a pause: ramp the target from 60% to 100% in 5 steps of 5 s */
+  if(soft){const st=Math.min(5,Math.floor((now-soft)/5000)),w=Math.round(tw(s)*(.6+.08*st));
+    if(w!==wantW)target(w);if(st>=5)soft=null;}
+  /* "zo meteen": the next block in the last 15 s, with a 3-2-1 beep; after a change, how the last block went */
+  const nb=WORKOUT[i+1],up=$("nextUp");
+  if(nb&&rest<=15&&!isTest()){
+    const c=Math.max(1,Math.ceil(rest));
+    up.innerHTML=`<span class="k">ZO METEEN<span class="cnt">${c}</span></span><b>${esc(nb.name.replace(/^\d+ · /,""))}</b> · ${edgeOn()?"":tw(nb)+" W · "}${nb.rpm[0]}-${nb.rpm[1]} rpm · ${mmss(nb.min*60)}`;
+    up.classList.add("in");
+    if(c<=3&&c!==upBeep){upBeep=c;beep(false);}
+  }else if(prevBs&&now<prevUntil){
+    up.innerHTML=`<span class="k">VORIG BLOK · ${esc(prevBs.name.replace(/^\d+ · /,"").toUpperCase())}</span><b>${blkLine(prevBs)}</b>`;
+    up.classList.add("in");
+  }else up.classList.remove("in");
+  $("blkAvg").textContent=bs&&bs.b===i&&bs.n>=5?"dit blok gemiddeld: "+blkLine(bs):"";
+  /* calibration reminder once, after 10 min, when the last spindown is over a month ago (no voice) */
+  if(!calTip&&secs>=600){calTip=true;const d=calDays();
+    if(d===null||d>30)note("Tip: Tacx "+(d===null?"nog nooit":d+" dagen niet")+" gekalibreerd. Na de rit: spindown in de Tacx-app.",9000);}
   /* the Tacx Flux S cannot hold its watts in ERG below about 70 rpm in a big gear: tip before such a block */
   const nx=WORKOUT[i+1];
   if(nx&&nx.rpm[1]<=72&&s.rpm[1]>72&&rest<=20&&gearTip!==i){
@@ -1456,7 +1533,7 @@ function planAfterRide(){
     tick({});TITELS[OPMAAT]="FTP-opbouw "+n+"/"+L+" · FTP-test: "+ftp+" W";
     return {test:true,ftp,best,msg:"Ritje "+n+" van "+L+" afgevinkt ✓ Je volgende ritjes rekenen met je nieuwe FTP."};
   }
-  const full=S.length>=total*.9,sc=score(OPMAAT).pct;
+  const full=S.length>=(planT||total)*.9,sc=score(OPMAAT).pct;
   if(!full)return {msg:"Niet afgevinkt: je stopte voor het einde. Volgende keer krijg je dit ritje opnieuw."};
   if(PLANNOW.zwaar&&sc<80)return {msg:"Niet afgevinkt: Geslaagd "+sc+"%, onder 80%. Volgende keer doe je dit ritje opnieuw."};
   tick({score:sc});
