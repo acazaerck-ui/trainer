@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://www.strava.com; worker-src blob:; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://acazaerck-ui.github.io https://www.strava.com; worker-src blob:; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'">
 <title>Trainer</title>
 <style>
 :root{
@@ -262,6 +262,7 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
     <div class="glab">Algemeen</div>
     <div class="group">
       <label class="row"><span>Stem en signaaltjes</span><input type="checkbox" id="voice" class="switch" checked></label>
+      <label class="row"><span>Aanmoedigingen<span class="statinfo" style="display:block;margin:2px 0 0">uit: enkel blokwissels, tips en bijsturen</span></span><input type="checkbox" id="cheer" class="switch" checked></label>
       <div class="row"><span>Stem</span><span class="rowr"><select id="vSel"></select><button id="vTest">Beluister</button></span></div>
       <div class="row"><span>Gewicht</span><span class="rowr"><input type="number" id="kg" min="40" max="160" step="1" style="width:76px;text-align:right"> kg</span></div>
     </div>
@@ -275,7 +276,7 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
       <div class="row"><span>Client Secret</span><input type="password" id="svSec" placeholder="uit strava.com/settings/api" autocomplete="off" style="width:240px;text-align:right"></div>
       <div class="row"><span></span><button id="svLink">Koppel Strava</button></div>
     </div>
-    <p class="foot">Ritten met "Alleen iPad" gaan na Stop vanzelf naar Strava. De codes blijven alleen op dit toestel. Koppelen kan alleen in de online versie.</p>
+    <p class="foot">Na een rit met "Alleen iPad" tik je op Naar Strava. De codes blijven alleen op dit toestel. Koppelen kan alleen in de online versie.</p>
   </div>
   <div class="grp">
     <div class="glab">Blokken van <span id="planName"></span></div>
@@ -458,6 +459,10 @@ function note(txt,ms){
   setTimeout(()=>{$("coach").textContent=txt;b.classList.add("in");},120);
   if(ms)noteTimer=setTimeout(()=>b.classList.remove("in"),ms+120);
 }
+/* "Aanmoedigingen" off: no praise ("goed bezig", "knap", "hou vol"); block changes, gear tip and corrections stay */
+const cheer=()=>$("cheer").checked;
+try{$("cheer").checked=localStorage.getItem("cheer")!=="0";}catch(e){}
+$("cheer").onchange=()=>{try{localStorage.setItem("cheer",$("cheer").checked?"1":"0");}catch(e){}};
 function say(t){
   note(t,5500);
   if($("voice").checked&&window.speechSynthesis){
@@ -956,7 +961,7 @@ function end(done){
   showSummary(done?"Rit gedaan":"Gestopt na "+hms(secs));
   svEnd(true);
   $("statInfo").textContent=ftmsLog.length?statSummary():"";
-  if(done)say(pick(FIN));
+  if(done)say(cheer()?pick(FIN):"Rit gedaan.");
 }
 /* title and a different funny description after every ride, built from the ride's own numbers */
 const TITELS={"Halfuur makkelijk":"Koffieritje","Halfuur pittig":"Drie bergjes","Weekend lang (Z2 cadans 75)":"Zondagse klassieker"};
@@ -1111,16 +1116,16 @@ function tick(){
   $("kj").textContent=Math.round(kj); /* kJ of work is about kcal burned when cycling (body ~24% efficient) */
 
   if(moved||k>0&&el-k*sl<2){/* just announced */}
-  else if(n===1&&!half&&el>=len/2&&len>=300){half=true;say(pick(HALF));}
-  else if(!last&&rest<=60&&len>=180){last=true;say(pick(LAST));}
+  else if(n===1&&!half&&el>=len/2&&len>=300){half=true;if(cheer())say(pick(HALF));}
+  else if(!last&&rest<=60&&len>=180){last=true;say(cheer()?pick(LAST):"Nog één minuut.");}
   else if(now-lastSay>120000){lastSay=now;
     const r=s.rpm;
     if(cad&&cad<r[0]-3)say("Cadans omhoog, richting "+r[0]+" tot "+r[1]+".");
     else if(cad&&cad>r[1]+3)say("Trap wat trager, rond "+r[0]+" tot "+r[1]+".");
     else if(!edgeOn()&&pw3()<tw(s)*.9)say(pick(LOW));
     else if(!edgeOn()&&pw3()>tw(s)*1.1)say(pick(HIGH));
-    else if(streak>=300&&streak%300<2)say(mmss(streak)+" aan een stuk in je zone. Knap.");
-    else say(pick(PRAISE));}
+    else if(cheer()&&streak>=300&&streak%300<2)say(mmss(streak)+" aan een stuk in je zone. Knap.");
+    else if(cheer())say(pick(PRAISE));}
   if(secs%15===0)keepRide();
   steady();
   draw();face();
@@ -1372,7 +1377,7 @@ function applyPlan(p){
   if($("pStart").classList.contains("show"))showStart();
 }
 try{applyPlan(JSON.parse(localStorage.getItem("opmaat")||"null"));}catch(e){}
-fetch("plan.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(p=>{
+fetch((location.protocol==="file:"?"https://acazaerck-ui.github.io/trainer/":"")+"plan.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(p=>{
   if(!p)return;try{localStorage.setItem("opmaat",JSON.stringify(p));}catch(e){}applyPlan(p);
 }).catch(()=>{});
 /* on opening: a ride without the Edge that was never saved is shown again */
