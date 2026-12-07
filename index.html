@@ -172,6 +172,17 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
 .seg button{background:transparent;border-radius:10px;color:var(--mute);padding:9px 16px}
 .seg button.on{background:var(--slab2);color:var(--paper)}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;max-width:980px;width:100%}
+.planbtn{background:var(--slab);border:0;border-radius:14px;padding:12px 16px;color:var(--paper);font:inherit;font-size:15px;text-align:left;max-width:980px;width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer}
+.planbtn b{font-weight:600}.planbtn .pbar{flex:1;max-width:260px;height:6px;border-radius:3px;background:var(--slab2);overflow:hidden}
+.planbtn .pbar i{display:block;height:100%;background:var(--on)}
+.plgrid{display:flex;flex-direction:column;gap:8px;max-width:980px;width:100%}
+.plrow{display:grid;grid-template-columns:70px repeat(3,minmax(0,1fr));gap:8px;align-items:stretch}
+.plrow>span{font-size:13px;color:var(--mute);align-self:center}
+.plcell{background:var(--slab);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.35;border:2px solid transparent;min-height:58px}
+.plcell b{display:block;font-size:14px;font-weight:600;color:var(--paper)}
+.plcell.done{background:#173d24}.plcell.done b{color:var(--on)}
+.plcell.next{border-color:var(--on)}
+.plcell small{color:var(--mute)}
 .wcard .wtag{display:inline-block;background:var(--on);color:#000;border-radius:8px;padding:1px 7px;font-size:11px;font-weight:600;margin-left:6px}
 .wcard{background:var(--slab);border-radius:18px;padding:16px;border:2px solid transparent;cursor:pointer;text-align:left;color:var(--paper);font:inherit}
 .wcard.sel{border-color:var(--on)}
@@ -253,6 +264,7 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
   </div>
   <p class="hint" id="modeHint" style="margin-top:-8px"></p>
   <div class="cards" id="cards"></div>
+  <button class="planbtn" id="planBtn" hidden></button>
   <div class="startrow"><button class="bigstart" id="bigStart">Start</button><span class="hint" id="startHint"></span></div>
 </div>
 
@@ -288,9 +300,17 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
   </div>
 </div>
 
+<div class="panel" id="pPlan">
+  <div class="phead" style="max-width:980px"><div><h2 id="plTitle">FTP-opbouw</h2><div class="endSub" id="plSub"></div></div><button class="go" id="closePlan">Klaar</button></div>
+  <div class="sum" id="plStats"></div>
+  <div class="plgrid" id="plGrid"></div>
+  <p class="hint" id="plNote"></p>
+</div>
+
 <div class="panel" id="pEnd">
   <div><h2 id="endTitle">Rit gedaan</h2><div class="endSub" id="endSub"></div></div>
   <p class="statinfo" id="statInfo"></p>
+  <p class="statinfo" id="planInfo" style="color:var(--paper);font-size:15px"></p>
   <div class="sum">
     <div class="tile"><span class="lab">Duur</span><b id="sDur">--</b></div>
     <div class="tile"><span class="lab">Gemiddeld</span><b id="sAvg">--</b></div>
@@ -531,7 +551,7 @@ if(!document.fullscreenEnabled)$("full").hidden=true;   /* Bluefy on the iPad ca
 $("setup").onclick=()=>$("pSetup").classList.add("show");
 $("closeSetup").onclick=()=>$("pSetup").classList.remove("show");
 $("barName").onclick=()=>{if(!run){armed=false;$("start").textContent="Start";$("pEnd").classList.remove("show");showStart(true);}};
-$("again").onclick=()=>{$("pEnd").classList.remove("show");showStart(true);};
+$("again").onclick=()=>{$("pEnd").classList.remove("show");if(PLANP)applyPlan(PLANP);showStart(true);};
 $("full").onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
 
 /* bluetooth */
@@ -897,6 +917,7 @@ function arm(){
 }
 function pause(at){
   if(!run||paused||edgeOn())return;
+  if(isTest()&&i>=1){end(false);return;}
   paused=at||Date.now();$("ringWrap").classList.add("paused");$("leftLab").textContent="pauze, trap verder";
   note("Pauze. Trap verder om te hervatten.");
 }
@@ -921,7 +942,7 @@ const segN=len=>len>=480?Math.round(len/300):1;
 
 function go(){
   if(run)return;
-  paused=null;armed=false;idleN=goN=0;segK=0;streak=0;best=0;lastSay=Date.now();
+  paused=null;armed=false;idleN=goN=0;segK=0;streak=0;best=0;lastSay=Date.now();testLow=0;
   $("start").textContent="Start";$("ringWrap").classList.remove("paused");
   steady();
   stopClock();
@@ -958,7 +979,10 @@ function end(done){
   face();
   if(!S.length){showStart(true);return;}
   keepRide();
-  showSummary(done?"Rit gedaan":"Gestopt na "+hms(secs));
+  const pm=planAfterRide();
+  showSummary(pm&&pm.test?"FTP-test gedaan":done?"Rit gedaan":"Gestopt na "+hms(secs));
+  $("planInfo").textContent=pm?pm.msg:"";
+  if(pm&&pm.test){$("sZone").previousElementSibling.textContent="FTP-schatting";$("sZone").textContent=pm.ftp?pm.ftp+" W":"--";$("sWorst").textContent=pm.best?"75% van je beste minuut ("+pm.best+" W)":"";}
   svEnd(true);
   $("statInfo").textContent=ftmsLog.length?statSummary():"";
   if(done)say(cheer()?pick(FIN):"Rit gedaan.");
@@ -1016,7 +1040,7 @@ function makeStory(kind){
   if(!kind){const r=Math.random();kind=r<1/3?"samen":r<2/3?"kort":"grap";}
   const s=rideStats(),pool=GRAP.filter(g=>!g.if||g.if(s));
   const a=pool.splice(Math.floor(Math.random()*pool.length),1)[0],b=pool.length?pool[Math.floor(Math.random()*pool.length)]:{f:()=>""};
-  const titel=(TITELS[s.wo]||"Indoor rit")+(S.length<(PRESETS[s.wo]?PRESETS[s.wo].reduce((a,x)=>a+x.min*60,0):sumT())-60?" (ingekort)":"");
+  const titel=(TITELS[s.wo]||"Indoor rit")+(isTest()&&s.wo===OPMAAT?"":S.length<(PRESETS[s.wo]?PRESETS[s.wo].reduce((a,x)=>a+x.min*60,0):sumT())-60?" (ingekort)":"");
   const cijfers=`${s.w} W avg · ${s.kj} kcal · ${s.zone}% on target`+(s.hr?` · HR ${s.hr} (max ${s.hrMax})`:"")+(s.cad?` · ${s.cad} rpm`:"");
   const tag=TAG[Math.floor(Math.random()*TAG.length)];
   verhaal={t:titel,soort:kind,d:kind==="kort"?a.f(s):kind==="samen"?summaryText(s)+"\n"+tag:(a.f(s)+" "+b.f(s)).trim()+"\n"+cijfers+"\n"+tag};
@@ -1049,6 +1073,7 @@ function showSummary(title){
   $("saveInfo").textContent="";
   $("sDur").textContent=hms(secs);
   $("sAvg").textContent=Math.round(S.reduce((a,s)=>a+s.p,0)/S.length)+" W";
+  $("sZone").previousElementSibling.textContent="Geslaagd";
   const sc=score(wo);$("sZone").textContent=sc.pct+"%";$("sWorst").textContent=sc.worst;
   $("sKj").textContent=Math.round(kj)+" kcal";
   const hs=S.filter(x=>x.h).map(x=>x.h),cs=S.filter(x=>x.c).map(x=>x.c);
@@ -1075,6 +1100,8 @@ function tick(){
     power=0;cad=0;spd=0;
     if(!edgeOn()){pause(Math.max(bikeAt,t0));face();return;}
   }
+  /* FTP test: the ramp ends when he can no longer hold the step (cadence under 50 for 3 s) */
+  if(isTest()&&i>=1){if(cad<50){if(++testLow>=3)return end(false);}else testLow=0;}
   /* catch up on missed seconds: Chrome may run this only once a minute in a hidden tab */
   const due=Math.floor((now-t0)/1000);
   while(secs<due){
@@ -1094,6 +1121,7 @@ function tick(){
   if(moved){
     half=el>=len/2;last=rest<=60;segK=k;target(tw(s));chime();
     const mid=Math.round((s.rpm[0]+s.rpm[1])/2);
+    if(isTest())say("Nu "+tw(s)+" watt.");else
     say(pick(NEXT)+" Nu "+s.min+" minuten "+s.name.replace(/^\d+ · /,"").toLowerCase()+", cadans rond "+mid+(n>1?", in "+n+" stukjes.":"."));
   }else if(k>segK){segK=k;chime();say(pick(STUK)+" Nog "+(n-k)+(n-k===1?" stukje":" stukjes")+" in dit blok.");}
   /* the Tacx Flux S cannot hold its watts in ERG below about 70 rpm in a big gear: tip before such a block */
@@ -1348,25 +1376,63 @@ function svEnd(fresh,rescued){
 
 let opmaatDag="";
 function dayKey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+/* FTP-opbouw: a 6-week plan in plan.json (ritjes with % of FTP). Slot-based: never expires, the next ritje is the first
+   one not ticked off. Ticks come from the plan (the 15u task sees his rides) and from this device (localStorage
+   "blokGedaan", "blokTests"), tied to the plan's start date. */
+let PLAN=null,PLANP=null,PLANNOW=null,testLow=0;
+const isTest=()=>!!(PLANNOW&&PLANNOW.test&&$("pick").value===OPMAAT);
+const lsJ=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d;}catch(e){return d;}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
+function planState(){
+  const pl=PLAN,done=new Map(),tests=[];
+  (pl.gedaan||[]).forEach(g=>done.set(Number(g.n),{n:Number(g.n),datum:String(g.datum||"")}));
+  lsJ("blokGedaan",[]).filter(g=>g.start===pl.start).forEach(g=>done.set(g.n,{...done.get(g.n),...g}));
+  let ftp=Number(pl.ftp)||165;const pt=(pl.tests||[]).map(t=>({datum:String(t.datum),ftp:Number(t.ftp)}));tests.push(...pt);
+  for(const t of lsJ("blokTests",[]).filter(t=>t.start===pl.start&&!pt.some(x=>x.datum===t.datum))){
+    const [lo,hi]=tests.length?[.9,1.1]:[.8,1.25];ftp=Math.round(Math.min(Math.max(t.ftp,ftp*lo),ftp*hi));tests.push({datum:t.datum,ftp:t.ftp});}
+  tests.sort((a,b)=>a.datum<b.datum?-1:1);
+  const mon=new Date();mon.setHours(0,0,0,0);mon.setDate(mon.getDate()-((mon.getDay()+6)%7));
+  const week=[...done.values()].filter(g=>g.datum&&g.datum>=dayKey(mon)).length;
+  return {done,tests,ftp,week,next:pl.ritjes.find(x=>!done.has(x.n))||null};
+}
 function applyPlan(p){
   const txt=(x,n)=>String(x==null?"":x).replace(/[<>&"]/g,"").slice(0,n);
   const num=(x,lo,hi)=>{x=Number(x);return isFinite(x)&&x>=lo&&x<=hi?x:null;};
-  let st=null;
-  if(p&&Array.isArray(p.blokken)&&p.blokken.length&&p.blokken.length<=40&&String(p.tot||"")>=dayKey(new Date())){
-    st=p.blokken.map(b=>{const m=num(b.min,0.5,120),w=num(b.watt,40,400),r0=num(b.rpm&&b.rpm[0],40,130),r1=num(b.rpm&&b.rpm[1],40,130);
+  const mk=(list,ftp,f)=>{if(!Array.isArray(list)||!list.length||list.length>40)return null;
+    const st=list.map(b=>{const m=num(b.min,0.5,120),w=num(b.watt!=null?b.watt:Number(b.pct)*ftp*(f||1),40,400),r0=num(b.rpm&&b.rpm[0],40,130),r1=num(b.rpm&&b.rpm[1],40,130);
       return m&&w&&r0&&r1&&r0<=r1?{name:txt(b.name,30)||"Blok",min:m,watt:Math.round(w),rpm:[r0,r1]}:null;});
-    if(st.some(x=>!x)||st.reduce((a,x)=>a+x.min,0)>150)st=null;
+    return st.some(x=>!x)||st.reduce((a,x)=>a+x.min,0)>150?null:st;};
+  let st=null,naam="",sub="",uitleg="",titel="";
+  PLAN=null;PLANNOW=null;PLANP=null;
+  if(p&&p.plan&&Array.isArray(p.plan.ritjes)&&p.plan.ritjes.length&&p.plan.ritjes.length<=40&&p.plan.start){
+    PLAN=p.plan;PLANP=p;
+    const ps=planState(),nx=ps.next,L=PLAN.ritjes.length;
+    if(nx){
+      const h=PLAN.huidig||{},same=Number(h.n)===nx.n,variant=same?String(h.variant||"gepland"):"gepland";
+      if(variant==="herstel"||variant==="rust"){st=mk(p.blokken,ps.ftp);naam=txt(p.naam,30);}
+      else{st=mk(nx.blokken,ps.ftp,variant==="lichter"&&nx.soort!=="test"?.95:1);naam=txt(nx.naam,24)+(variant==="lichter"&&nx.soort!=="test"?" (lichter)":"");}
+      uitleg=same&&p.uitleg?txt(p.uitleg,160):ps.week>=3?"Je 3 ritjes van deze week zitten erin. Fiets je toch, dan telt dit mee, maar rust is ook goed.":nx.soort==="test"?"Trap zo lang je kan: elke minuut 20 W zwaarder. Stoppen met trappen beëindigt de test.":"Volgende ritje van je plan.";
+      const counts=variant!=="herstel"&&variant!=="rust";
+      PLANNOW={n:nx.n,variant,soort:nx.soort,zwaar:!!nx.zwaar,test:counts&&nx.soort==="test",counts,L};
+      const T=st?Math.round(st.reduce((a,x)=>a+x.min,0)):0;
+      sub=counts?(nx.soort==="test"?"± ":"")+T+" min · ritje "+nx.n+" van "+L:T+" min · telt niet mee";
+      titel=counts?"FTP-opbouw "+nx.n+"/"+L+" · "+naam:naam;
+    }
+  }else if(p&&String(p.tot||"")>=dayKey(new Date())){
+    st=mk(p.blokken,0);naam=txt(p.naam,30)||"Op maat";uitleg=txt(p.uitleg,160);titel=naam;
+    sub=st?Math.round(st.reduce((a,x)=>a+x.min,0))+" min · op maat":"";
   }
+  planBtn();
   const sel=$("pick");
   if(!st){
     if(PRESETS[OPMAAT]){delete PRESETS[OPMAAT];delete NAMEN[OPMAAT];delete TITELS[OPMAAT];
       if(!run&&sel.value===OPMAAT){sel.innerHTML=presetKeys().map(k=>`<option value="${k}">${NAMEN[k].n}</option>`).join("");sel.value="Halfuur makkelijk";sel.onchange();}}
     return;
   }
-  const T=Math.round(st.reduce((a,x)=>a+x.min,0));opmaatDag=txt(p.dag,10);
+  opmaatDag=txt(p.dag,10);
   PRESETS[OPMAAT]=st;
-  NAMEN[OPMAAT]={n:txt(p.naam,30)||"Op maat",s:T+" min · op maat",d:txt(p.uitleg,160)};
-  TITELS[OPMAAT]=NAMEN[OPMAAT].n;
+  NAMEN[OPMAAT]={n:naam,s:sub,d:uitleg};
+  TITELS[OPMAAT]=titel;
   if(run)return;
   const keep=sel.value;
   sel.innerHTML=presetKeys().map(k=>`<option value="${k}">${NAMEN[k].n}</option>`).join("");
@@ -1376,6 +1442,59 @@ function applyPlan(p){
   WORKOUT.splice(0,WORKOUT.length,...PRESETS[sel.value].map(x=>({...x,rpm:[...x.rpm]})));plan();idle();draw();
   if($("pStart").classList.contains("show"))showStart();
 }
+/* after a ride on the plan card: tick it off (or say why not); the FTP test gives 75% of the best minute */
+function planAfterRide(){
+  if(!PLAN||!PLANNOW||!PLANNOW.counts||$("pick").value!==OPMAAT||!S.length)return null;
+  const datum=dayKey(new Date(S[0].t)),n=PLANNOW.n,L=PLANNOW.L;
+  const tick=x=>{const g=lsJ("blokGedaan",[]).filter(y=>!(y.start===PLAN.start&&y.n===n));g.push({start:PLAN.start,n,datum,...x});lsSet("blokGedaan",g);};
+  if(PLANNOW.test){
+    let best=0,sum=0;for(let k=0;k<S.length;k++){sum+=S[k].p;if(k>=60)sum-=S[k-60].p;if(k>=59)best=Math.max(best,sum/60);}
+    best=Math.round(best);
+    if(S.length<7*60||best<80)return {test:true,msg:"Test te kort om mee te tellen. Volgende keer krijg je hem opnieuw."};
+    const ftp=Math.round(best*.75);
+    const t=lsJ("blokTests",[]).filter(y=>!(y.start===PLAN.start&&y.datum===datum));t.push({start:PLAN.start,datum,ftp});lsSet("blokTests",t);
+    tick({});TITELS[OPMAAT]="FTP-opbouw "+n+"/"+L+" · FTP-test: "+ftp+" W";
+    return {test:true,ftp,best,msg:"Ritje "+n+" van "+L+" afgevinkt ✓ Je volgende ritjes rekenen met je nieuwe FTP."};
+  }
+  const full=S.length>=total*.9,sc=score(OPMAAT).pct;
+  if(!full)return {msg:"Niet afgevinkt: je stopte voor het einde. Volgende keer krijg je dit ritje opnieuw."};
+  if(PLANNOW.zwaar&&sc<80)return {msg:"Niet afgevinkt: Geslaagd "+sc+"%, onder 80%. Volgende keer doe je dit ritje opnieuw."};
+  tick({score:sc});
+  const ps=planState();
+  return {msg:"Ritje "+n+" van "+L+" afgevinkt ✓ Deze week "+Math.min(ps.week,3)+" van 3."+(ps.next?"":" Plan klaar!")};
+}
+function planBtn(){
+  const b=$("planBtn");if(!PLAN){b.hidden=true;return;}
+  const ps=planState(),L=PLAN.ritjes.length,d=ps.done.size;
+  b.hidden=false;
+  b.innerHTML=`<span><b>Mijn plan</b> · ${txtE(PLAN.naam||"FTP-opbouw")} · ${d} van ${L} gedaan</span><span class="pbar"><i style="width:${Math.round(d/L*100)}%"></i></span><span>›</span>`;
+}
+const txtE=x=>String(x).replace(/[<>&"]/g,"");
+function showPlan(){
+  if(!PLAN)return;
+  const ps=planState(),L=PLAN.ritjes.length,nx=ps.next;
+  $("plTitle").textContent=txtE(PLAN.naam||"FTP-opbouw");
+  const wk=nx?nx.week:PLAN.ritjes[L-1].week,W=Math.max(...PLAN.ritjes.map(x=>x.week));
+  $("plSub").textContent=nx?"Week "+wk+" van "+W+" · ritje "+nx.n+" van "+L+" is het volgende":"Plan klaar, goed gedaan";
+  const t0=ps.tests[0],t1=ps.tests.length>1?ps.tests[ps.tests.length-1]:null;
+  const sc=[...ps.done.values()].filter(g=>g.score!=null).map(g=>g.score);
+  const tile=(l,v,x)=>`<div class="tile"><span class="lab">${l}</span><b>${v}</b>${x?`<span class="statinfo" style="margin:4px 0 0;display:block">${x}</span>`:""}</div>`;
+  $("plStats").innerHTML=tile("Gedaan",ps.done.size+" / "+L)+tile("Deze week",ps.week+(ps.week===1?" ritje":" ritjes"),ps.week>=3?"je 3 zitten erin ✓":"doel: 3 per week")
+    +tile("FTP",ps.ftp+" W",t0?(t1?"start "+t0.ftp+" W, nu "+t1.ftp+" W":"getest: "+t0.ftp+" W"):"geschat, nog niet getest")
+    +tile("Gem. geslaagd",sc.length?Math.round(sc.reduce((a,b)=>a+b,0)/sc.length)+"%":"--");
+  const fmt=d=>{if(!d)return"";const x=new Date(d+"T12:00");return x.toLocaleDateString("nl-BE",{weekday:"short",day:"numeric",month:"short"});};
+  let h="";
+  for(let w=1;w<=W;w++){
+    h+=`<div class="plrow"><span>Week ${w}</span>`+PLAN.ritjes.filter(x=>x.week===w).map(x=>{
+      const g=ps.done.get(x.n),cls=g?"done":nx&&nx.n===x.n?"next":"";
+      const info=g?"✓ "+fmt(g.datum)+(g.score!=null?" · "+g.score+"%":""):nx&&nx.n===x.n?"volgende":(x.soort==="test"?"± 20":x.min)+" min";
+      return `<div class="plcell ${cls}"><small>${x.n}</small><b>${txtE(x.naam)}</b><small>${info}</small></div>`;}).join("")+`</div>`;
+  }
+  $("plGrid").innerHTML=h;
+  $("plNote").textContent="Mis je een dag, dan schuift het plan gewoon op. Een hersteltje of rustdag telt niet mee. Zware ritjes worden pas afgevinkt vanaf 80% Geslaagd.";
+  $("pPlan").classList.add("show");
+}
+$("planBtn").onclick=showPlan;$("closePlan").onclick=()=>$("pPlan").classList.remove("show");
 try{applyPlan(JSON.parse(localStorage.getItem("opmaat")||"null"));}catch(e){}
 fetch((location.protocol==="file:"?"https://acazaerck-ui.github.io/trainer/":"")+"plan.json",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(p=>{
   if(!p)return;try{localStorage.setItem("opmaat",JSON.stringify(p));}catch(e){}applyPlan(p);
