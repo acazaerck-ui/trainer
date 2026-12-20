@@ -43,6 +43,7 @@ input[type=checkbox]{width:auto;padding:0}
 .dot{width:8px;height:8px;border-radius:50%;background:#3A4455;flex:0 0 auto}
 .dot.live{background:var(--on)}
 .bar .st{font-size:13px;color:var(--warn)}
+#tacxStat{color:var(--mute)}
 .bar .st:empty{display:none}
 .bar .title{font-size:13px;letter-spacing:.02em;color:var(--paper);opacity:.8}
 .grow{flex:1}
@@ -702,7 +703,8 @@ const onStat=e=>{
   if((op===0xFF||op===0x01)&&run)retake();   /* control permission lost, or the Tacx was reset */
   ftmsLog.push(x);if(ftmsLog.length>300)ftmsLog.shift();
   try{localStorage.setItem("ftmsLog",JSON.stringify(ftmsLog));}catch(e){}
-  $("tacxStat").textContent="Tacx: "+(statW!==null?"doel "+statW+" W":ftmsLog.length+" meldingen");
+  /* only useful when the Edge steers (then it shows the Edge's target); with the iPad in charge the target is already big on screen */
+  $("tacxStat").textContent=edgeOn()?"Tacx: "+(statW!==null?"doel "+statW+" W":ftmsLog.length+" meldingen"):"";
 };
 function statSummary(){
   const w=ftmsLog.filter(x=>x.w!==undefined);
