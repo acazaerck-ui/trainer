@@ -73,11 +73,11 @@ input[type=checkbox]{width:auto;padding:0}
 .block{font-size:clamp(18px,2.2vw,26px);font-weight:500;margin-bottom:6px}
 .right .lab{margin-top:10px}
 .right .ridelab{margin-top:4px;font-size:12px;opacity:.8;min-height:1.2em}
-.bias{display:none;justify-content:flex-end;align-items:center;gap:8px;margin-top:6px;font-size:13px;color:var(--mute)}
+.bias{display:none;justify-content:flex-end;align-items:center;gap:10px;margin-top:6px;font-size:13px;color:var(--mute)}
 .bias.on{display:flex}
-.bias button{width:30px;height:30px;padding:0;border-radius:15px;font-size:17px;line-height:1}
+.bias button{width:44px;height:44px;padding:0;border-radius:22px;font-size:20px;line-height:1}
 .bias span{min-width:3.2em;text-align:center}
-.bias.blk button{width:auto;min-width:38px;padding:0 10px;font-size:14px}
+.bias.blk button{width:auto;min-width:44px;padding:0 12px;font-size:15px}
 /* what comes next (last 15 s of a block) and how the block went (a few s after a change) */
 .leftcol{position:relative}
 .nextup{position:absolute;left:0;bottom:100%;margin-bottom:12px;background:var(--slab);border-radius:16px;padding:10px 16px;
@@ -99,7 +99,8 @@ input[type=checkbox]{width:auto;padding:0}
 .mark{position:absolute;top:0;bottom:0;width:5px;border-radius:3px;background:#fff;
       transform:translateX(-3px);transition:left 1.2s cubic-bezier(.25,.8,.3,1)}
 .ends{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);position:absolute;left:0;right:0;bottom:0}
-.goal{position:absolute;top:0;font-size:12px;color:var(--mute);transform:translateX(-50%)}
+.goal{position:absolute;top:0;font-size:12px;color:var(--mute);transform:translateX(-50%);white-space:nowrap}
+.goal.ergbad{color:var(--over);font-weight:600;font-size:14px}
 
 /* ── coach ─────────────────────────────────── */
 /* coach: a small bubble that shows up for a few seconds, never over the numbers */
@@ -181,7 +182,7 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
 .seg{display:inline-flex;background:var(--slab);border-radius:12px;padding:3px;gap:2px;flex-wrap:wrap;align-self:flex-start}
 .seg button{background:transparent;border-radius:10px;color:var(--mute);padding:9px 16px}
 .seg button.on{background:var(--slab2);color:var(--paper)}
-.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;max-width:980px;width:100%}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;max-width:980px;width:100%}
 .planbtn{background:var(--slab);border:0;border-radius:14px;padding:12px 16px;color:var(--paper);font:inherit;font-size:15px;text-align:left;max-width:980px;width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;cursor:pointer}
 .planbtn b{font-weight:600}.planbtn .pbar{flex:1;max-width:260px;height:6px;border-radius:3px;background:var(--slab2);overflow:hidden}
 .planbtn .pbar i{display:block;height:100%;background:var(--on)}
@@ -206,6 +207,12 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
 .bigstart{background:var(--on);color:#000;font-size:18px;font-weight:600;padding:14px 44px}
 .bigstart:hover:not(:disabled){background:#4ade80}
 @media (max-width:760px){.cards{grid-template-columns:1fr}}
+.durrow{display:flex;align-items:center;gap:12px;background:var(--slab);border-radius:18px;padding:12px 16px;max-width:980px;width:100%;box-sizing:border-box}
+.durrow[hidden]{display:none}
+.durrow span{color:var(--mute);font-size:14px}
+.durrow b{font-family:var(--round);font-size:24px;font-weight:600;min-width:3.4em;text-align:center}
+.durrow button{width:36px;height:36px;padding:0;border-radius:18px;font-size:20px;line-height:1}
+.durrow input{flex:1;accent-color:var(--on);min-width:120px}
 .story{background:var(--slab);border-radius:16px;padding:12px 14px;margin:4px 0 14px;max-width:62ch}
 .story .lab{margin-top:2px}
 .storyT{font-size:18px;font-weight:600;margin:2px 0 8px}
@@ -277,6 +284,7 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
   </div>
   <p class="hint" id="modeHint" style="margin-top:-8px"></p>
   <div class="cards" id="cards"></div>
+  <div class="durrow" id="durRow" hidden><span>Hoe lang?</span><button id="durMin" aria-label="korter">−</button><b id="durVal">1u</b><button id="durPlus" aria-label="langer">+</button><input type="range" id="durR" min="30" max="180" step="5" aria-label="duur"></div>
   <button class="planbtn" id="planBtn" hidden></button>
   <div class="startrow"><button class="bigstart" id="bigStart">Start</button><span class="hint" id="startHint"></span></div>
 </div>
@@ -384,11 +392,24 @@ const PRESETS={
     {name:"Uitbollen",min:2,watt:100,rpm:[85,95]}],
   "Weekend lang (Z2 cadans 75)":WORKOUT.map(x=>({...x,rpm:[...x.rpm]}))
 };
+/* "Rustige Z2": one Z2 ride, as long as he wants (30 min to 3 hours, steps of 5 min; remembered in localStorage "z2min").
+   Warm-up and cool-down, the Z2 part in blocks of at most 25 min so the countdown stays short */
+const Z2K="Z2 vrij";
+let z2min=60;try{const v=+localStorage.getItem("z2min");if(v>=30&&v<=180)z2min=v;}catch(e){}
+const durTxt=m=>m<60?m+" min":Math.floor(m/60)+"u"+(m%60?String(m%60).padStart(2,"0"):"");
+function z2Blocks(m){
+  const wu=m>=45?10:5,cd=m>=45?5:3,mid=m-wu-cd,n=Math.max(1,Math.ceil(mid/25)),b=[{name:"Inrijden",min:wu,watt:108,rpm:[85,95]}];
+  for(let k=0;k<n;k++)b.push({name:n>1?"Z2 · deel "+(k+1)+" van "+n:"Z2 rustig",min:Math.floor(mid/n)+(k<mid%n?1:0),watt:130,rpm:[85,95]});
+  b.push({name:"Uitbollen",min:cd,watt:100,rpm:[85,95]});
+  return b;
+}
+PRESETS[Z2K]=z2Blocks(z2min);
 /* the names he sees; the keys stay the same (Garmin, the recognition and saved choices use them) */
 const NAMEN={
   "Halfuur makkelijk":{n:"Koffieritje",s:"30 min · Z2",d:"Rustig rollen op praattempo. Voor maandag en vrijdag."},
   "Halfuur pittig":{n:"Drie bergjes",s:"30 min · sweet spot",d:"3 × 5 minuten stevig klimmen. Hoogstens 1 keer per week."},
-  "Weekend lang (Z2 cadans 75)":{n:"Zondagse klassieker",s:"75 min · Z2 en cadans",d:"Lang en rustig, met zwaar en snel trappen. Voor tijdens de voetbal."}
+  "Weekend lang (Z2 cadans 75)":{n:"Zondagse klassieker",s:"75 min · Z2 en cadans",d:"Lang en rustig, met zwaar en snel trappen. Voor tijdens de voetbal."},
+  [Z2K]:{n:"Rustige Z2",s:durTxt(z2min)+" · Z2",d:"Gewoon rustig rijden, zo lang als je wilt: van een halfuur tot 3 uur."}
 };
 const MODETXT={
   "ipad-edge":"De iPad stuurt de Tacx. Start op je Edge een rit zonder workout: hij neemt op, en de rit gaat vanzelf naar Garmin en Strava.",
@@ -552,9 +573,21 @@ function showStart(open){
   $("startHint").textContent=!(tDev&&tDev.__ready)?"Verbind eerst je trainer, rechtsboven.":edgeOn()?"Daarna start je je workout op de Edge en trap je weg.":"De tijd loopt pas als je begint te trappen.";
   $("barName").textContent=NAMEN[sel]?NAMEN[sel].n:"";
   $("planName").textContent=NAMEN[sel]?NAMEN[sel].n:"";
+  $("durRow").hidden=sel!==Z2K;$("durVal").textContent=durTxt(z2min);$("durR").value=z2min;
   if(open)$("pStart").classList.add("show");
 }
 document.querySelectorAll("#modeSeg button").forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+function setZ2(m){
+  if(run)return;
+  z2min=Math.min(180,Math.max(30,Math.round(m/5)*5));
+  try{localStorage.setItem("z2min",String(z2min));}catch(e){}
+  PRESETS[Z2K]=z2Blocks(z2min);NAMEN[Z2K].s=durTxt(z2min)+" · Z2";TITELS[Z2K]="Rustige Z2 · "+durTxt(z2min);
+  if($("pick").value===Z2K){WORKOUT.splice(0,WORKOUT.length,...PRESETS[Z2K].map(x=>({...x,rpm:[...x.rpm]})));plan();idle();draw();}
+  showStart();
+}
+$("durR").oninput=()=>setZ2(+$("durR").value);
+$("durMin").onclick=()=>setZ2(Math.ceil(z2min/15)*15-15);
+$("durPlus").onclick=()=>setZ2(Math.floor(z2min/15)*15+15);
 $("bigStart").onclick=()=>{
   if(!(tDev&&tDev.__ready)){note("Verbind eerst je trainer.",4000);return;}
   try{if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();actx.resume();}catch(e){}
@@ -583,15 +616,21 @@ let bikeAt=0,still=0,recent=[],tDev=null,hDev=null,wantW=null,cpWait=null,cpBusy
 async function cpOnce(bytes){
   if(!cp)return null;
   const answer=new Promise(r=>{cpWait={op:bytes[0],r};setTimeout(()=>r(null),1000);});
-  try{await cp.writeValue(bytes);}catch(e){cpWait=null;return null;}
+  /* a write that hangs must not block the queue: give up after 2 s */
+  try{await withTimeout(cp.writeValueWithResponse?cp.writeValueWithResponse(bytes):cp.writeValue(bytes),2000);}catch(e){cpWait=null;return null;}
   const res=await answer;cpWait=null;return res;
 }
 /* up to 4 tries, 500 ms apart; after "control not permitted" (0x05) ask for control again first */
-function cpSend(bytes){
+/* a watt target that waits in the queue while a newer one comes in is not sent anymore (answer null) */
+let ergSeq=0;
+function cpSend(bytes,tries=4){
+  const my=bytes[0]===0x05?++ergSeq:0;
   const job=cpBusy.then(async()=>{
-    for(let n=0;n<4;n++){
+    for(let n=0;n<tries;n++){
+      if(my&&my!==ergSeq)return null;
       const res=await cpOnce(bytes);
       if(res===1)return true;
+      if(res===2||res===3)return false;   /* not supported / invalid parameter: trying again does not help */
       if(!cp)return false;
       await wait(500);
       if(res===5&&bytes[0]!==0x00)await cpOnce(new Uint8Array([0x00]));
@@ -602,6 +641,7 @@ function cpSend(bytes){
   return job;
 }
 function cpAnswer(v){
+  if(v.byteLength<3)return;
   if(v.getUint8(0)===0x80&&cpWait&&v.getUint8(1)===cpWait.op)cpWait.r(v.getUint8(2));
 }
 
@@ -634,10 +674,12 @@ const onStat=e=>{
   const v=e.target.value,op=v.getUint8(0),x={s:run?secs:-1,op,at:Date.now()};
   if(op===0x08&&v.byteLength>=3){x.w=v.getInt16(1,true);statW=x.w;
     const now=Date.now();
-    if(run&&!edgeOn()&&cp&&wantW!==null&&!ourW.some(o=>Math.abs(o.w-x.w)<=2)){
-      foreignN++;
-      if(now-foreignSaid>60000){foreignSaid=now;note("Een ander toestel stuurt de Tacx ("+x.w+" W). Zet de slimme trainer op je Edge uit.",9000);}
-      if(now-foreignFix>1000){foreignFix=now;ergSent(wantW);cpSend(ergBytes(wantW));}
+    const ours=wantW!==null&&(Math.abs(x.w-wantW)<=2||ourW.some(o=>now-o.t<5000&&Math.abs(o.w-x.w)<=2));
+    if(run&&!edgeOn()&&cp&&!ours){
+      foreignN++;foreignAt.push(now);foreignAt=foreignAt.filter(t=>now-t<60000);
+      /* one odd target can be a late echo; say it from the second one within a minute */
+      if(foreignAt.length>=2&&now-foreignSaid>60000){foreignSaid=now;note("Het wattdoel van de Tacx veranderde ("+x.w+" W). Stuurt je Edge ook de trainer?",9000);}
+      if(now-foreignFix>1000){foreignFix=now;ergPut();}
     }}
   if((op===0xFF||op===0x01)&&run)retake();   /* control permission lost, or the Tacx was reset */
   ftmsLog.push(x);if(ftmsLog.length>300)ftmsLog.shift();
@@ -658,13 +700,15 @@ async function trainerSetup(d){
   cp=null;
   if(!edgeOn()){
     try{const c=await s.getCharacteristic(CPCH);c.addEventListener('characteristicvaluechanged',onCp);await c.startNotifications();cp=c;}catch(e){cp=null;}
-    if(cp&&!await cpSend(new Uint8Array([0x00])))cp=null;
-    if(cp&&wantW!==null){ergSent(wantW);cpSend(ergBytes(wantW));}
+    /* control, then start (0x07, one try: not every trainer needs it), then the target.
+       No answer to the control request: keep cp and keep trying (keepalive and retake), do not give up ERG for the ride */
+    if(cp){const ok=await cpSend(new Uint8Array([0x00]));if(ok)await cpSend(new Uint8Array([0x07]),1);setErg(!!ok);
+      if(wantW!==null)ergPut();}
   }
   $("dot").classList.add("live");
   btnState("connect","ok","Trainer ✓");
   /* the green button says it is connected; the line above only speaks up when something is wrong */
-  $("st").textContent=!edgeOn()&&!cp?"ERG lukt niet, de Tacx antwoordt niet":"";
+  $("st").textContent=!edgeOn()&&(!cp||!ergOk)?"ERG lukt niet, de Tacx antwoordt niet":"";
 }
 function trainerReady(d){
   d.__ready=true;
@@ -709,9 +753,9 @@ function virtSpeed(p){
 function read(dv){
   const f=dv.getUint16(0,true);let o=2;
   if(!(f&1))o+=2; if(f&2)o+=2;
-  if(f&4){cad=dv.getUint16(o,true)/2;o+=2;}
+  if(f&4&&o+2<=dv.byteLength){cad=dv.getUint16(o,true)/2;o+=2;}
   if(f&8)o+=2; if(f&16)o+=3; if(f&32)o+=2;
-  if(f&64){power=dv.getInt16(o,true);o+=2;pBuf.push({t:Date.now(),p:power});spd=virtSpeed(power);}
+  if(f&64&&o+2<=dv.byteLength){power=Math.max(0,dv.getInt16(o,true));o+=2;pBuf.push({t:Date.now(),p:power});spd=virtSpeed(power);}
   bikeAt=Date.now();lastCad=cad;staleKick=false;
   if(f&64){recent.push({t:bikeAt,p:power});while(recent.length&&recent[0].t<bikeAt-15000)recent.shift();}
   if(!run){still=cad<5?still+1:0;if(still>=10)autoDone=false;}
@@ -719,7 +763,7 @@ function read(dv){
     /* pause only after 10 s without pedalling (a short coast or a sip is no pause),
        but counted from the first second he stopped: those seconds are taken out again */
     if(cad<5){goN=0;if(!idleAt)idleAt=bikeAt;if(bikeAt-idleAt>=10000)pause(idleAt);} /* only cadence: the flywheel can still report some power */
-    else{idleAt=0;if(cad>30&&power>20){goN++;if(goN>=2)resume();}}
+    else{idleAt=0;if(cad>30&&power>20){goN++;if(goN>=2)resume();}else goN=0;}
   }
   if((edgeOn()||armed)&&!autoDone&&!run&&!$("start").disabled&&!$("pEnd").classList.contains("show")){
     pedal=(cad>30&&power>20)?pedal+1:0;
@@ -790,18 +834,40 @@ function setBias(d){
   if(run&&!edgeOn())target(tw(WORKOUT[i]));
   face();
 }
-async function target(w){wantW=w;ergSent(w);if(!cp||edgeOn())return;await cpSend(ergBytes(w));}
+async function target(w){wantW=w;await ergPut();}
 /* against watts dropping away (GitHub/fora, 20 dec 2026):
    - the target goes to the Tacx again every 20 s, even unchanged (a trainer can forget it without saying so)
    - lost control or a reset of the Tacx: ask for control again and send the target again
    - a target we did not send = another device (an Edge as smart trainer) steers too: say so and put ours back
    - no readings for 6 s while he was pedalling, with Bluetooth still "connected": connect again */
-let ergAt=0,ourW=[],foreignN=0,foreignSaid=0,foreignFix=0,staleKick=false,lastCad=0;
+let foreignAt=[],ergAt=0,ourW=[],foreignN=0,foreignSaid=0,foreignFix=0,staleKick=false,lastCad=0;
 function ergSent(w){ergAt=Date.now();ourW.push({w,t:ergAt});ourW=ourW.filter(x=>ergAt-x.t<5000||x===ourW[ourW.length-1]);}
+let ergOk=true,retaking=false;
+function setErg(ok){
+  if(ok===null)return;
+  ergOk=ok;
+  if(!edgeOn()&&tDev&&tDev.__ready)$("st").textContent=ok?"":"ERG lukt niet, de Tacx antwoordt niet";
+  face();
+}
+/* send the current target; did the Tacx not take it, then ask for control again */
+async function ergPut(){
+  if(wantW===null)return null;
+  ergSent(wantW);
+  if(!cp||edgeOn())return null;
+  const ok=await cpSend(ergBytes(wantW));
+  setErg(ok);
+  if(ok===false&&run)retake();
+  return ok;
+}
 async function retake(){
-  if(!cp||edgeOn()||wantW===null)return;
-  await cpSend(new Uint8Array([0x00]));
-  ergSent(wantW);cpSend(ergBytes(wantW));
+  if(retaking||!cp||edgeOn()||wantW===null)return;
+  retaking=true;
+  try{
+    const ok=await cpSend(new Uint8Array([0x00]));
+    if(ok)await cpSend(new Uint8Array([0x07]),1);
+    if(!run||!cp)return;   /* the ride ended meanwhile */
+    ergSent(wantW);setErg(await cpSend(ergBytes(wantW)));
+  }finally{retaking=false;}
 }
 
 /* block buttons (only when the iPad steers): back = restart this block, or the previous one in the first 10 s
@@ -875,7 +941,7 @@ function face(){
   $("zone").style.left=pos(t*.95)+"%";
   $("zone").style.width=(pos(t*1.05)-pos(t*.95))+"%";
   $("mark").style.left=pos(markP)+"%";
-  $("goal").style.left=pos(t)+"%";$("goal").textContent="doel "+t;
+  $("goal").style.left=pos(t)+"%";const ergBad=!edgeOn()&&(!cp||!ergOk);$("goal").textContent="doel "+t+(ergBad?" · ERG weg":"");$("goal").classList.toggle("ergbad",ergBad);
   $("e0").textContent=Math.round(lo);$("e1").textContent=Math.round(hi);
 }
 
@@ -962,17 +1028,19 @@ function autoGuess(now){
 /* ride clock: a worker keeps ticking every second, also when this tab is in the background
    (Chrome slows normal timers there, so block announcements would come late);
    if no worker tick arrives, the normal timer takes over */
-let worker=null,workerOk=false,fallback=null;
+let worker=null,workerOk=false,fallback=null,lastTick=0,lastKeep=0;
 function startClock(){
   stopClock();
   try{
     const src="let i=null;onmessage=e=>{clearInterval(i);if(e.data==='start')i=setInterval(()=>postMessage(0),1000);};";
-    worker=new Worker(URL.createObjectURL(new Blob([src],{type:"text/javascript"})));
+    const u=URL.createObjectURL(new Blob([src],{type:"text/javascript"}));
+    worker=new Worker(u);URL.revokeObjectURL(u);
     worker.onmessage=()=>{workerOk=true;if(run)tick();};
     worker.onerror=()=>{worker=null;};
     worker.postMessage("start");
   }catch(e){worker=null;}
-  fallback=setInterval(()=>{if(!workerOk&&run)tick();},1000);
+  /* the plain timer steps in whenever the worker has been quiet for almost 2 s (not only when it never started) */
+  fallback=setInterval(()=>{if(run&&Date.now()-lastTick>1800)tick();},1000);
 }
 function stopClock(){
   if(worker){worker.terminate();worker=null;}
@@ -988,23 +1056,37 @@ function arm(){
   $("pStart").classList.remove("show");
   note(edgeOn()?"Start je workout op de Edge en trap weg.":mode==="ipad-edge"?"Start een rit op je Edge en begin te trappen.":"Begin te trappen, dan start de tijd.",7000);
 }
-function pause(at){
+function pause(at,why){
   if(!run||paused||edgeOn())return;
-  if(isTest()&&i>=1){end(false);return;}
+  if(isTest()&&i>=1){if(why==="data")testAbort=true;end(false);return;}
   paused=at||Date.now();
   /* seconds already recorded after the moment he stopped do not count */
   const cut=S.findIndex(x=>Date.parse(x.t)>paused);
-  if(cut>0){const gone=S.splice(cut);secs-=gone.length;kj-=gone.reduce((a,x)=>a+(x.p||0),0)/1000;dist=S[S.length-1].d;}
+  if(cut>=0){const gone=S.splice(cut);secs-=gone.length;kj=Math.max(0,kj-gone.reduce((a,x)=>a+(x.p||0),0)/1000);dist=S.length?S[S.length-1].d:0;}
+  /* a block change in those seconds is undone: back to the block he stopped in, with the time it had left */
+  const lb=S.length?S[S.length-1].b:0;
+  if(lb!==i&&WORKOUT[lb]){
+    let n=0;for(let k=S.length-1;k>=0&&S[k].b===lb;k--)n++;
+    const len=WORKOUT[lb].min*60,sn=segN(len);
+    i=lb;sT0=paused-n*1000;bs=null;upBeep=-1;segK=Math.min(sn-1,Math.floor(n/(len/sn)));half=n>=len/2;last=len-n<=60;
+  }
+  /* standing still against the full target is hard to get going again: 60% while paused */
+  if(!isTest()&&cp)target(Math.round(tw(WORKOUT[i])*.6));
   $("rideT").textContent=$("tt").textContent=hms(secs);
   $("ringWrap").classList.add("paused");$("leftLab").textContent="pauze, trap verder";
   note("Pauze. Trap verder om te hervatten.");
+  /* show the block he is really in, with the time it has left */
+  const rest=Math.max(0,WORKOUT[i].min*60-(paused-sT0)/1000);
+  $("block").textContent=WORKOUT[i].name;$("left").textContent=mmss(rest);$("segs").innerHTML="";
+  ring(rest/(WORKOUT[i].min*60),false);
+  face();
 }
 function resume(){
   if(!paused)return;
   const d=Date.now()-paused;t0+=d;sT0+=d;paused=null;$("ringWrap").classList.remove("paused");
   /* after a real pause the Tacx does not slam back to full watts: 60% and up to 100% in 25 s */
   if(d>20000&&!edgeOn()&&!isTest()){soft=Date.now();target(Math.round(tw(WORKOUT[i])*.6));note("We rijden weer. Rustig opbouwen.",3000);}
-  else note("We rijden weer.",3000);
+  else{soft=null;if(!edgeOn())target(tw(WORKOUT[i]));note("We rijden weer.",3000);}
 }
 /* a soft two-tone signal at the end of a piece or block (sound needs one tap first on the iPad) */
 addEventListener("pointerdown",()=>{if(!actx){try{actx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}});
@@ -1033,7 +1115,7 @@ function go(){
   $("pStart").classList.remove("show");
   if(edgeOn())guess={};   /* the Edge runs the workout: start from the chosen card and check it on the way */
   WORKOUT.forEach(s=>{if(s.plus){s.min-=s.plus;delete s.plus;}});
-  foreignN=0;foreignSaid=0;staleKick=false;
+  foreignN=0;foreignSaid=0;foreignAt=[];staleKick=false;lastKeep=Date.now();testAbort=false;rideWk=null;
   jump=false;soft=null;upBeep=-1;bs=prevBs=null;prevUntil=0;calTip=false;$("nextUp").classList.remove("in");$("blkAvg").textContent="";
   run=true;t0=Date.now();i=0;sT0=Date.now();S=[];zoneS=0;secs=0;kj=0;dist=0;half=last=false;total=planT=sumT();
   $("start").disabled=true;$("stop").disabled=false;
@@ -1049,8 +1131,16 @@ $("start").onclick=arm;$("stop").onclick=()=>end(false);
 $("bMin").onclick=()=>setBias(-0.03);$("bPlus").onclick=()=>setBias(0.03);
 addEventListener("keydown",e=>{if(run&&!edgeOn()&&e.target.tagName!=="INPUT"&&(e.code==="ArrowUp"||e.code==="ArrowDown")){
   e.preventDefault();setBias(e.code==="ArrowUp"?0.03:-0.03);}});
+/* space: start; stopping needs two taps within 2 s (one stray tap on the laptop should not end a ride) */
+let spaceAt=0;
 addEventListener("keydown",e=>{if(e.code==="Space"&&e.target.tagName!=="INPUT"){
-  e.preventDefault();run?end(false):(!$("start").disabled&&tDev&&tDev.__ready&&go());}});
+  e.preventDefault();
+  if(e.repeat)return;   /* holding the key down is not a second tap */
+  if(!run){!$("start").disabled&&tDev&&tDev.__ready&&go();return;}
+  const now=Date.now();
+  if(now-spaceAt<2000){spaceAt=0;end(false);}else{spaceAt=now;note("Nog eens op de spatiebalk om te stoppen.",2000);}}});
+/* reloading or closing during a ride: keep what we have and let the browser ask first */
+addEventListener("beforeunload",e=>{if(run){keepRide();e.preventDefault();e.returnValue="";}});
 
 function end(done){
   run=false;stopClock();target(0);stayAwake(false);soft=null;$("nextUp").classList.remove("in");$("blkAvg").textContent="";
@@ -1067,11 +1157,11 @@ function end(done){
   $("planInfo").textContent=pm?pm.msg:"";
   if(pm&&pm.test){$("sZone").previousElementSibling.textContent="FTP-schatting";$("sZone").textContent=pm.ftp?pm.ftp+" W":"--";$("sWorst").textContent=pm.best?"75% van je beste minuut ("+pm.best+" W)":"";}
   svEnd(true);
-  $("statInfo").textContent=(foreignN?"Let op: een ander toestel zette "+foreignN+" keer een eigen wattdoel. Zet de slimme trainer op je Edge uit. ":"")+(ftmsLog.length?statSummary():"");
+  $("statInfo").textContent=(foreignN?"Let op: een ander toestel zette "+foreignN+" keer een eigen wattdoel. Stuurt je Edge ook de trainer? Zet daar de slimme trainer uit. ":"")+(ftmsLog.length?statSummary():"");
   if(done)say(cheer()?pick(FIN):"Rit gedaan.");
 }
 /* title and a different funny description after every ride, built from the ride's own numbers */
-const TITELS={"Halfuur makkelijk":"Koffieritje","Halfuur pittig":"Drie bergjes","Weekend lang (Z2 cadans 75)":"Zondagse klassieker"};
+const TITELS={[Z2K]:"Rustige Z2 · "+durTxt(z2min),"Halfuur makkelijk":"Koffieritje","Halfuur pittig":"Drie bergjes","Weekend lang (Z2 cadans 75)":"Zondagse klassieker"};
 const GRAP=[
   {f:s=>`${s.kj} kcal burned. That's roughly ${(s.kj/150).toFixed(1).replace(".",",")} frikandellen. Not that I'm counting.`},
   {f:s=>`${s.zone}% on target cadence. The other ${100-s.zone}% I was staring at the fan.`,if:s=>s.zone<100},
@@ -1083,7 +1173,7 @@ const GRAP=[
   {f:s=>`${s.min} minutes, zero kilometres from home. ${s.km} virtual ones though.`},
   {f:s=>`No avatar, no drafting, no excuses. Just ${s.w} W and a towel.`},
   {f:s=>`Average heart rate ${s.hr}. Calm, collected, slightly moist.`,if:s=>s.hr},
-  {f:s=>`Zone 2: the noble art of going slow on purpose.`,if:s=>s.wo==="Halfuur makkelijk"||s.wo.startsWith("Weekend")},
+  {f:s=>`Zone 2: the noble art of going slow on purpose.`,if:s=>s.wo==="Halfuur makkelijk"||s.wo===Z2K||s.wo.startsWith("Weekend")},
   {f:s=>`3 × 5 minutes at 180 W. "Sweet" spot is a strong word.`,if:s=>s.wo==="Halfuur pittig"},
   {f:s=>`4 × heavy gear at 60 rpm. Knees: still attached.`,if:s=>s.wo.startsWith("Weekend")}
 ];
@@ -1097,7 +1187,7 @@ let verhaal={t:"",d:""};
 /* "Geslaagd": share of the ride with the cadence in the block's target, with 3 rpm slack (like a Garmin workout score;
    the watts don't count, the iPad holds those in ERG). Plus the block where it went worst. */
 function score(wo){
-  const W=PRESETS[wo]||WORKOUT,per={};let ok=0,n=0;
+  const W=rideWk||PRESETS[wo]||WORKOUT,per={};let ok=0,n=0;
   for(const x of S){const b=W[x.b];if(!b)continue;const g=x.c>=b.rpm[0]-3&&x.c<=b.rpm[1]+3;
     n++;ok+=g;const q=per[x.b]||(per[x.b]={ok:0,n:0});q.n++;q.ok+=g;}
   const pct=n?Math.round(ok/n*100):0;let worst="",wp=101;
@@ -1111,7 +1201,7 @@ function rideStats(){
     hr:hs.length?Math.round(hs.reduce((a,b)=>a+b,0)/hs.length):0,hrMax:hs.length?Math.max(...hs):0,wo:rideWorkout||$("pick").value};
 }
 /* description: a joke (two sentences + numbers), just one sentence, or a plain summary; picked at random, buttons to switch */
-const SOORT={"Halfuur makkelijk":"Zone 2 endurance","Halfuur pittig":"Sweet spot intervals","Weekend lang (Z2 cadans 75)":"Zone 2 with cadence drills"};
+const SOORT={[Z2K]:"Zone 2 endurance","Halfuur makkelijk":"Zone 2 endurance","Halfuur pittig":"Sweet spot intervals","Weekend lang (Z2 cadans 75)":"Zone 2 with cadence drills"};
 function summaryText(s){
   const sc=score(s.wo),d=decPct(s.wo);
   let t=`${SOORT[s.wo]||"Indoor ride"}, ${s.min} min. Avg ${s.w} W`+(s.cad?` at ${s.cad} rpm`:"")+(s.hr?`, HR ${s.hr} (max ${s.hrMax})`:"")+".";
@@ -1123,7 +1213,8 @@ function makeStory(kind){
   if(!kind){const r=Math.random();kind=r<1/3?"samen":r<2/3?"kort":"grap";}
   const s=rideStats(),pool=GRAP.filter(g=>!g.if||g.if(s));
   const a=pool.splice(Math.floor(Math.random()*pool.length),1)[0],b=pool.length?pool[Math.floor(Math.random()*pool.length)]:{f:()=>""};
-  const titel=(TITELS[s.wo]||"Indoor rit")+(isTest()&&s.wo===OPMAAT?"":S.length<(PRESETS[s.wo]?PRESETS[s.wo].reduce((a,x)=>a+x.min*60,0):sumT())-60?" (ingekort)":"");
+  /* Rustige Z2 has no fixed length: the title is the time he really rode, never "(ingekort)" */
+  const titel=s.wo===Z2K?"Rustige Z2 · "+durTxt(Math.max(5,Math.round(S.length/300)*5)):(TITELS[s.wo]||"Indoor rit")+(isTest()&&s.wo===OPMAAT?"":S.length<((rideWk||PRESETS[s.wo])?(rideWk||PRESETS[s.wo]).reduce((a,x)=>a+x.min*60,0):sumT())-60?" (ingekort)":"");
   const cijfers=`${s.w} W avg · ${s.kj} kcal · ${s.zone}% on target`+(s.hr?` · HR ${s.hr} (max ${s.hrMax})`:"")+(s.cad?` · ${s.cad} rpm`:"");
   const tag=TAG[Math.floor(Math.random()*TAG.length)];
   verhaal={t:titel,soort:kind,d:kind==="kort"?a.f(s):kind==="samen"?summaryText(s)+"\n"+tag:(a.f(s)+" "+b.f(s)).trim()+"\n"+cijfers+"\n"+tag};
@@ -1140,7 +1231,7 @@ let rideWorkout=null;
 /* aerobic decoupling (Pw:HR): watts per heartbeat in the 1st vs the 2nd half, after a 5-minute warm-up.
    Only for the steady workouts and rides of 20 minutes or more; under 5% = good aerobic base at this power */
 function decPct(wo){
-  if(!["Halfuur makkelijk","Weekend lang (Z2 cadans 75)"].includes(wo)||S.length<1200)return null;
+  if(!["Halfuur makkelijk","Weekend lang (Z2 cadans 75)",Z2K].includes(wo)||S.length<1200)return null;
   const xs=S.slice(300).filter(x=>x.h>0&&x.p>0);if(xs.length<600)return null;
   const half=Math.floor(xs.length/2),ef=a=>a.reduce((q,x)=>q+x.p,0)/a.reduce((q,x)=>q+x.h,0);
   const e1=ef(xs.slice(0,half)),e2=ef(xs.slice(half));return Math.max(0,(e1-e2)/e1*100);
@@ -1172,8 +1263,9 @@ function showSummary(title){
 }
 
 function tick(){
-  const now=Date.now();
-  if(tDev&&tDev.__ready&&!staleKick&&lastCad>30&&bikeAt&&now-bikeAt>6000&&tDev.__lost){
+  const now=Date.now();lastTick=now;
+  /* silent Tacx: after 6 s when he was pedalling, after 30 s when he had stopped (else a pause could never end) */
+  if(tDev&&tDev.__ready&&!staleKick&&bikeAt&&now-bikeAt>(lastCad>30?6000:30000)&&tDev.__lost){
     staleKick=true;try{tDev.gatt.disconnect();}catch(e){}tDev.__lost();
   }
   if(paused){face();return;}
@@ -1184,7 +1276,7 @@ function tick(){
     const upto=Math.floor((bikeAt-t0)/1000);
     while(bikeAt>t0&&secs<upto){secs++;kj+=power/1000;dist+=spd/3.6;S.push({p:power,c:Math.round(cad),h:hrNow(),d:dist,b:i,t:new Date(t0+secs*1000).toISOString()});}
     power=0;cad=0;spd=0;
-    if(!edgeOn()){pause(Math.max(bikeAt,t0));face();return;}
+    if(!edgeOn()){pause(Math.max(bikeAt,t0),"data");face();return;}
   }
   /* FTP test: the ramp ends when he can no longer hold the step (cadence under 50 for 3 s) */
   if(isTest()&&i>=1){if(cad<50){if(++testLow>=3)return end(false);}else testLow=0;}
@@ -1215,7 +1307,7 @@ function tick(){
     say(pick(NEXT)+" Nu "+s.min+" minuten "+s.name.replace(/^\d+ · /,"").toLowerCase()+", cadans rond "+mid+(n>1?", in "+n+" stukjes.":"."));
   }else if(k>segK){segK=k;chime();say(pick(STUK)+" Nog "+(n-k)+(n-k===1?" stukje":" stukjes")+" in dit blok.");}
   /* keepalive: the same target again every 20 s */
-  if(!edgeOn()&&cp&&wantW!==null&&now-ergAt>=20000){ergSent(wantW);cpSend(ergBytes(wantW));}
+  if(!edgeOn()&&cp&&wantW!==null&&now-ergAt>=20000)ergPut();
   /* after a pause: ramp the target from 60% to 100% in 5 steps of 5 s */
   if(soft){const st=Math.min(5,Math.floor((now-soft)/5000)),w=Math.round(tw(s)*(.6+.08*st));
     if(w!==wantW)target(w);if(st>=5)soft=null;}
@@ -1260,11 +1352,11 @@ function tick(){
     const r=s.rpm;
     if(cad&&cad<r[0]-3)say("Cadans omhoog, richting "+r[0]+" tot "+r[1]+".");
     else if(cad&&cad>r[1]+3)say("Trap wat trager, rond "+r[0]+" tot "+r[1]+".");
-    else if(!edgeOn()&&pw3()<tw(s)*.9)say(pick(LOW));
-    else if(!edgeOn()&&pw3()>tw(s)*1.1)say(pick(HIGH));
+    else if(!edgeOn()&&ergOk&&cp&&pw3()<tw(s)*.9)say(pick(LOW));   /* ERG gone: not his legs, so no advice about watts */
+    else if(!edgeOn()&&ergOk&&cp&&pw3()>tw(s)*1.1)say(pick(HIGH));
     else if(cheer()&&streak>=300&&streak%300<2)say(mmss(streak)+" aan een stuk in je zone. Knap.");
     else if(cheer())say(pick(PRAISE));}
-  if(secs%15===0)keepRide();
+  if(now-lastKeep>=15000){lastKeep=now;keepRide();}
   steady();
   draw();face();
 }
@@ -1282,8 +1374,11 @@ function keepRide(){
     /* a different ride that was never saved goes aside instead of being overwritten */
     if(unsaved(old)&&old.S[0].t!==S[0].t)localStorage.setItem(KEEP_OLD,localStorage.getItem(KEEP));
     const r=old&&old.S&&old.S[0].t===S[0].t?old:{};
-    localStorage.setItem(KEEP,JSON.stringify({S,dist,kj,zoneS,wo:rideWorkout||$("pick").value,saved:!!r.saved,strava:r.strava}));
-  }catch(e){}
+    localStorage.setItem(KEEP,JSON.stringify({S,dist,kj,zoneS,wo:rideWorkout||$("pick").value,wk:rideWk||WORKOUT.map(x=>({...x,rpm:[...x.rpm]})),saved:!!r.saved,strava:r.strava}));
+  }catch(e){
+    /* storage full or blocked: say so (once a minute), he would otherwise think the ride is safe */
+    if(Date.now()-keepWarned>60000){keepWarned=Date.now();note("Let op: je rit wordt niet op dit toestel bewaard. Stop niet zonder te bewaren.",10000);}
+  }
 }
 /* change the kept ride with this start time, wherever it is */
 function keptUpdate(t,f){
@@ -1351,16 +1446,20 @@ function fitBytes(){
   msg(21,[[253,"u32",t0],[0,"enum",0],[1,"enum",0],[4,"u8",0],[3,"u32",0]]);
   msg(23,[[253,"u32",t0],[0,"u8",0],[2,"u16",D.man],[4,"u16",D.prod],[3,"u32z",D.serial],[5,"u16",D.sw],[25,"enum",5]]);
   msg(12,[[0,"enum",2],[1,"enum",6]]); /* cycling, indoor cycling */
-  S.forEach((x,k)=>msg(20,[[253,"u32",ft(x.t)],[7,"u16",x.p||0],[4,"u8",x.c||0],[3,"u8",x.h>0?x.h:null],[5,"u32",x.d*100],[6,"u16",spd[k]*1000]]));
+  /* a pause is a gap in the timestamps: timer stop at the end of the last second, start again with the next sample */
+  S.forEach((x,k)=>{if(k&&ft(x.t)-ft(S[k-1].t)>1){
+      msg(21,[[253,"u32",ft(S[k-1].t)+1],[0,"enum",0],[1,"enum",4],[4,"u8",0],[3,"u32",0]]);
+      msg(21,[[253,"u32",ft(x.t)],[0,"enum",0],[1,"enum",0],[4,"u8",0],[3,"u32",0]]);}
+    msg(20,[[253,"u32",ft(x.t)],[7,"u16",x.p||0],[4,"u8",x.c||0],[3,"u8",x.h>0?x.h:null],[5,"u32",x.d*100],[6,"u16",spd[k]*1000]]);});
   msg(21,[[253,"u32",t1],[0,"enum",0],[1,"enum",4],[4,"u8",0],[3,"u32",0]]);
   laps.forEach((a,k)=>{
-    const b=k+1<laps.length?laps[k+1]:n,L=stat(a,b),blk=WORKOUT[S[a].b],nm=blk?blk.name.toLowerCase():"";
+    const b=k+1<laps.length?laps[k+1]:n,L=stat(a,b),blk=(rideWk||(rideWorkout&&PRESETS[rideWorkout])||WORKOUT)[S[a].b],nm=blk?blk.name.toLowerCase():"";
     const kind=/inrijden|warm-up/.test(nm)?2:/uitbollen|cooldown|uitrijden/.test(nm)?3:0; /* warmup, cooldown, active */
-    msg(19,[[254,"u16",k],[253,"u32",ft(S[b-1].t)+1],[2,"u32",ft(S[a].t)],[7,"u32",L.n*1000],[8,"u32",L.n*1000],[9,"u32",L.dist],[11,"u16",L.kcal],
+    msg(19,[[254,"u16",k],[253,"u32",ft(S[b-1].t)+1],[2,"u32",ft(S[a].t)],[7,"u32",(ft(S[b-1].t)+1-ft(S[a].t))*1000],[8,"u32",L.n*1000],[9,"u32",L.dist],[11,"u16",L.kcal],
       [0,"enum",9],[1,"enum",1],[24,"enum",b===n?7:1],[25,"enum",2],[39,"enum",6],[23,"enum",kind],
       [13,"u16",L.avgS],[14,"u16",L.maxS],[15,"u8",L.avgH],[16,"u8",L.maxH],[17,"u8",L.avgC],[18,"u8",L.maxC],[19,"u16",L.avgP],[20,"u16",L.maxP]]);
   });
-  const tot=[[7,"u32",n*1000],[8,"u32",n*1000],[9,"u32",sum.dist],[11,"u16",sum.kcal]];
+  const tot=[[7,"u32",(t1-t0)*1000],[8,"u32",n*1000],[9,"u32",sum.dist],[11,"u16",sum.kcal]];
   msg(18,[[254,"u16",0],[253,"u32",t1],[2,"u32",t0],...tot,[0,"enum",8],[1,"enum",1],[5,"enum",2],[6,"enum",6],[25,"u16",0],[26,"u16",laps.length],
     [14,"u16",sum.avgS],[15,"u16",sum.maxS],[16,"u8",sum.avgH],[17,"u8",sum.maxH],[18,"u8",sum.avgC],[19,"u8",sum.maxC],[20,"u16",sum.avgP],[21,"u16",sum.maxP],[48,"u32",kj*1000]]);
   msg(34,[[253,"u32",t1],[0,"u32",n*1000],[1,"u16",1],[2,"enum",0],[3,"enum",26],[4,"enum",1],[5,"u32",t1-new Date(S[0].t).getTimezoneOffset()*60]]);
@@ -1489,7 +1588,7 @@ function dayKey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,
 /* FTP-opbouw: a 6-week plan in plan.json (ritjes with % of FTP). Slot-based: never expires, the next ritje is the first
    one not ticked off. Ticks come from the plan (the 15u task sees his rides) and from this device (localStorage
    "blokGedaan", "blokTests"), tied to the plan's start date. */
-let PLAN=null,PLANP=null,PLANNOW=null,testLow=0;
+let PLAN=null,PLANP=null,PLANNOW=null,testLow=0,testAbort=false,rideWk=null,keepWarned=0;
 const isTest=()=>!!(PLANNOW&&PLANNOW.test&&$("pick").value===OPMAAT);
 const lsJ=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d;}catch(e){return d;}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}};
@@ -1557,6 +1656,7 @@ function planAfterRide(){
   if(!PLAN||!PLANNOW||!PLANNOW.counts||$("pick").value!==OPMAAT||!S.length)return null;
   const datum=dayKey(new Date(S[0].t)),n=PLANNOW.n,L=PLANNOW.L;
   const tick=x=>{const g=lsJ("blokGedaan",[]).filter(y=>!(y.start===PLAN.start&&y.n===n));g.push({start:PLAN.start,n,datum,...x});lsSet("blokGedaan",g);};
+  if(PLANNOW.test&&testAbort)return {test:true,msg:"FTP-test onderbroken: de verbinding met de Tacx viel weg. Je FTP blijft zoals hij was; volgende keer krijg je de test opnieuw."};
   if(PLANNOW.test){
     let best=0,sum=0;for(let k=0;k<S.length;k++){sum+=S[k].p;if(k>=60)sum-=S[k-60].p;if(k>=59)best=Math.max(best,sum/60);}
     best=Math.round(best);
@@ -1613,7 +1713,7 @@ fetch((location.protocol==="file:"?"https://acazaerck-ui.github.io/trainer/":"")
 (function(){
   let r=kept(KEEP);if(!unsaved(r))r=kept(KEEP_OLD);
   if(!unsaved(r))return;
-  S=r.S;dist=r.dist;kj=r.kj;zoneS=r.zoneS||0;rideWorkout=r.wo||null;
+  S=r.S;dist=r.dist;kj=r.kj;zoneS=r.zoneS||0;rideWorkout=r.wo||null;rideWk=Array.isArray(r.wk)?r.wk:null;
   const d=new Date(S[0].t);
   showSummary("Niet bewaarde rit van "+d.toLocaleDateString("nl-BE")+" "+d.toLocaleTimeString("nl-BE",{hour:"2-digit",minute:"2-digit"}));
   svEnd(false,true);
