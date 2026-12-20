@@ -49,18 +49,20 @@ input[type=checkbox]{width:auto;padding:0}
 
 /* ── stage ─────────────────────────────────── */
 .stage{flex:1 1 auto;display:grid;grid-template-columns:1.4fr 1fr;grid-template-rows:auto auto;
-       align-items:end;align-content:center;column-gap:40px;row-gap:clamp(8px,2.5vh,40px);
+       align-items:center;align-content:space-evenly;column-gap:40px;row-gap:clamp(8px,2.5vh,40px);
        padding:clamp(8px,2vh,36px) clamp(22px,4vw,56px);min-height:0}
 .lab{font-size:13px;color:var(--mute)}
 .num{font-family:var(--round);font-weight:600;line-height:.88;letter-spacing:-.02em}
-#pw{font-size:clamp(84px,min(20vw,26vh),250px);color:var(--state);transition:color .25s}
+#pw{font-size:clamp(84px,min(22vw,30vh),300px);color:var(--state);transition:color .25s}
 /* block countdown inside a ring; the last 10 s turn yellow (red means: off target) */
-.ringwrap{position:relative;display:inline-grid;place-items:center;width:clamp(110px,min(21vw,23vh),260px);aspect-ratio:1}
+.ringwrap{--rw:clamp(120px,min(25vw,26vh),320px);position:relative;display:inline-grid;place-items:center;width:var(--rw);aspect-ratio:1}
 .ringwrap svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
 .ringwrap circle{fill:none;stroke-width:9}
 #ringBg{stroke:var(--slab2)}
 #ringArc{stroke:var(--on);stroke-linecap:round;transition:stroke-dashoffset .9s linear,stroke .3s}
-#left{font-size:clamp(28px,min(5.4vw,6vh),72px)}
+/* the time always fits inside the ring: smaller when it has hours (1:00:00) */
+#left{font-size:calc(var(--rw)*.27)}
+#left.long{font-size:calc(var(--rw)*.2)}
 #left.urgent{color:var(--warn)}
 .ringwrap.urgent #ringArc{stroke:var(--warn)}
 .ringwrap.paused #ringArc{stroke:var(--mute)}
@@ -83,7 +85,7 @@ input[type=checkbox]{width:auto;padding:0}
 /* cadence as big as it matters: next to the watts, with its target and arrow (dec 2026) */
 .duo{display:flex;align-items:baseline;gap:clamp(24px,4vw,56px)}
 .cadcol{white-space:nowrap}
-.cadcol #cdBig{font-size:clamp(56px,min(10vw,13vh),150px);line-height:.95}
+.cadcol #cdBig{font-size:clamp(56px,min(12vw,15vh),180px);line-height:.95}
 .cadcol .rpmgoal,.pgoal{margin:6px 0 0;font-size:clamp(17px,2vw,24px);color:var(--mute)}
 .pgoal b{color:var(--paper);font-weight:600}
 .pgoal .bad{color:var(--over);font-weight:600}
@@ -91,6 +93,8 @@ input[type=checkbox]{width:auto;padding:0}
 .hint2.up{color:var(--under)}
 /* while riding, the connected buttons and Volledig step aside; a lost device shows up again */
 body.riding .bar button.ok,body.riding #full{display:none}
+#pauseBtn{background:#3a3a3c;color:#fff}
+#pauseBtn.on{background:var(--good,#30d158);color:#000}
 .blkno{color:var(--mute);font-size:14px}
 .nextup{position:absolute;left:0;bottom:100%;margin-bottom:12px;background:var(--slab);border-radius:16px;padding:10px 16px;
         font-size:clamp(15px,1.8vw,20px);line-height:1.35;opacity:0;transform:translateY(6px);transition:opacity .35s,transform .35s;pointer-events:none;max-width:100%}
@@ -244,6 +248,7 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
   <button id="hrBtn">Hartslag</button>
   <button id="connect" class="go">Verbind trainer</button>
   <button id="start" disabled hidden>Start</button>
+  <button id="pauseBtn" hidden>Pauze</button>
   <button id="stop" disabled>Stop</button>
 </div>
 
@@ -776,7 +781,7 @@ function read(dv){
     /* pause only after 10 s without pedalling (a short coast or a sip is no pause),
        but counted from the first second he stopped: those seconds are taken out again */
     if(cad<5){goN=0;if(!idleAt)idleAt=bikeAt;if(bikeAt-idleAt>=10000)pause(idleAt);} /* only cadence: the flywheel can still report some power */
-    else{idleAt=0;if(cad>30&&power>20){goN++;if(goN>=2)resume();}else goN=0;}
+    else{idleAt=0;if(cad>30&&power>20){goN++;if(goN>=2&&!manual)resume();}else goN=0;}
   }
   if((edgeOn()||armed)&&!autoDone&&!run&&!$("start").disabled&&!$("pEnd").classList.contains("show")){
     pedal=(cad>30&&power>20)?pedal+1:0;
@@ -1070,7 +1075,7 @@ function stopClock(){
 
 /* start by pedalling: with the Edge always; without it after Start (= workout confirmed).
    During a ride it pauses when he stops pedalling and goes on when he pedals again. */
-let idleAt=0,paused=null,armed=false,idleN=0,goN=0,segK=0,streak=0,best=0,actx=null;
+let manual=false,idleAt=0,paused=null,armed=false,idleN=0,goN=0,segK=0,streak=0,best=0,actx=null;
 function arm(){
   if(run)return;
   armed=true;autoDone=false;pedal=0;bias=1;$("bVal").textContent="100%";$("rideLab").textContent="";$("start").textContent="Klaar ✓";target(tw(WORKOUT[0]));
@@ -1094,8 +1099,10 @@ function pause(at,why){
   /* standing still against the full target is hard to get going again: 60% while paused */
   if(!isTest()&&cp)target(Math.round(tw(WORKOUT[i])*.6));
   $("rideT").textContent=$("tt").textContent=hms(secs);
-  $("ringWrap").classList.add("paused");$("leftLab").textContent="pauze, trap verder";
-  note("Pauze. Trap verder om te hervatten.");
+  manual=why==="knop";
+  $("ringWrap").classList.add("paused");$("leftLab").textContent=manual?"pauze · tik op Verder":"pauze, trap verder";
+  note(manual?"Pauze. Tik op Verder als je weer vertrekt.":"Pauze. Trap verder om te hervatten.");
+  pauseUi();
   /* show the block he is really in, with the time it has left */
   const rest=Math.max(0,WORKOUT[i].min*60-(paused-sT0)/1000);
   $("block").textContent=WORKOUT[i].name;$("left").textContent=mmss(rest);$("segs").innerHTML="";
@@ -1104,11 +1111,20 @@ function pause(at,why){
 }
 function resume(){
   if(!paused)return;
-  const d=Date.now()-paused;t0+=d;sT0+=d;paused=null;$("ringWrap").classList.remove("paused");
+  const d=Date.now()-paused;t0+=d;sT0+=d;paused=null;manual=false;idleAt=0;$("ringWrap").classList.remove("paused");
+  $("leftLab").textContent="resterend in dit blok";pauseUi();
   /* after a real pause the Tacx does not slam back to full watts: 60% and up to 100% in 25 s */
   if(d>20000&&!edgeOn()&&!isTest()){soft=Date.now();target(Math.round(tw(WORKOUT[i])*.6));note("We rijden weer. Rustig opbouwen.",3000);}
   else{soft=null;if(!edgeOn())target(tw(WORKOUT[i]));note("We rijden weer.",3000);}
 }
+new MutationObserver(()=>{const l=$("left");l.classList.toggle("long",l.textContent.length>5);}).observe($("left"),{childList:true,characterData:true,subtree:true});
+/* pause button: only while riding with the iPad in charge, not in the FTP test (stopping there ends the test) */
+function pauseUi(){
+  const b=$("pauseBtn");b.hidden=!run||edgeOn()||isTest();
+  b.textContent=paused?"Verder":"Pauze";b.classList.toggle("on",!!paused);
+}
+$("pauseBtn").onclick=()=>{if(!run)return;paused?resume():pause(Date.now(),"knop");};
+addEventListener("keydown",e=>{if(e.code==="KeyP"&&run&&e.target.tagName!=="INPUT"){e.preventDefault();$("pauseBtn").hidden||$("pauseBtn").click();}});
 /* a soft two-tone signal at the end of a piece or block (sound needs one tap first on the iPad) */
 addEventListener("pointerdown",()=>{if(!actx){try{actx=new (window.AudioContext||window.webkitAudioContext)();}catch(e){}}});
 function chime(){
@@ -1125,7 +1141,7 @@ const segN=len=>len>=480?Math.round(len/300):1;
 
 function go(){
   if(run)return;
-  paused=null;armed=false;idleN=goN=0;idleAt=0;segK=0;streak=0;best=0;lastSay=Date.now();testLow=0;
+  paused=null;manual=false;armed=false;idleN=goN=0;idleAt=0;segK=0;streak=0;best=0;lastSay=Date.now();testLow=0;
   $("start").textContent="Start";$("ringWrap").classList.remove("paused");
   steady();
   stopClock();
@@ -1147,6 +1163,7 @@ function go(){
   say("We starten rustig. "+WORKOUT[0].min+" minuten, cadans rond "+Math.round((WORKOUT[0].rpm[0]+WORKOUT[0].rpm[1])/2)+".");
   startClock();
   stayAwake(true);
+  pauseUi();
 }
 $("start").onclick=arm;$("stop").onclick=()=>end(false);
 $("bMin").onclick=()=>setBias(-0.03);$("bPlus").onclick=()=>setBias(0.03);
@@ -1165,7 +1182,7 @@ addEventListener("beforeunload",e=>{if(run){keepRide();e.preventDefault();e.retu
 
 function end(done){
   run=false;stopClock();target(0);stayAwake(false);soft=null;$("nextUp").classList.remove("in");$("blkAvg").textContent="";
-  paused=null;armed=false;$("start").textContent="Start";$("ringWrap").classList.remove("paused");
+  paused=null;manual=false;armed=false;$("start").textContent="Start";$("ringWrap").classList.remove("paused");pauseUi();
   $("segs").innerHTML="";
   $("edge").disabled=false;
   $("stop").disabled=true;$("start").disabled=false;$("left").classList.remove("urgent");ring(1,false);
@@ -1408,8 +1425,11 @@ function keptUpdate(t,f){
 function rideSaved(){if(S.length)keptUpdate(S[0].t,r=>r.saved=true);}
 const esc=x=>String(x).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
 function tcxText(){
-  const t=S[0].t;
-  const pt=x=>`<Trackpoint><Time>${x.t}</Time><DistanceMeters>${x.d.toFixed(1)}</DistanceMeters>`+
+  const t=S[0].t,t0ms=Date.parse(t);
+  /* Strava counts a gap in the file as moving time (test 20 dec 2026: 8 min pause made 1:08 of 1:00),
+     so the .tcx has no gaps: one point a second of riding. The .fit for Garmin keeps the pauses. */
+  const tt=new Map(S.map((x,k)=>[x,new Date(t0ms+k*1000).toISOString()]));
+  const pt=x=>`<Trackpoint><Time>${tt.get(x)}</Time><DistanceMeters>${x.d.toFixed(1)}</DistanceMeters>`+
     (x.h?`<HeartRateBpm><Value>${x.h}</Value></HeartRateBpm>`:"")+`<Cadence>${x.c||0}</Cadence><Extensions>`+
     `<TPX xmlns="http://www.garmin.com/xmlschemas/ActivityExtension/v2"><Watts>${x.p||0}</Watts></TPX>`+
     `</Extensions></Trackpoint>`;
@@ -1417,7 +1437,7 @@ function tcxText(){
   const starts=[];S.forEach((x,k)=>{if(!k||x.b!==S[k-1].b)starts.push(k);});
   const laps=starts.map((a,k)=>{
     const b=k+1<starts.length?starts[k+1]:S.length,xs=S.slice(a,b),d=xs[xs.length-1].d-(a?S[a-1].d:0);
-    return `<Lap StartTime="${xs[0].t}"><TotalTimeSeconds>${xs.length}</TotalTimeSeconds><DistanceMeters>${d.toFixed(1)}</DistanceMeters>
+    return `<Lap StartTime="${tt.get(xs[0])}"><TotalTimeSeconds>${xs.length}</TotalTimeSeconds><DistanceMeters>${d.toFixed(1)}</DistanceMeters>
 <Calories>${Math.round(xs.reduce((q,x)=>q+(x.p||0),0)/1000)}</Calories><Intensity>Active</Intensity><TriggerMethod>Manual</TriggerMethod>
 <Track>${xs.map(pt).join("")}</Track></Lap>`;}).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -1557,7 +1577,7 @@ const svApi=async(path,opt={})=>{
   const r=await fetch("https://www.strava.com/api/v3/"+path,{...opt,headers:{...(opt.headers||{}),Authorization:"Bearer "+await svAccess()}});
   const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error((j.message||"fout")+" ("+r.status+")");return j;
 };
-let svBusy=false;
+let svBusy=false,svPutErr="";
 async function svUpload(){
   if(svBusy||!svLinked()||!S.length)return;
   svBusy=true;$("svUp").disabled=true;$("svUp").textContent="Bezig…";$("svInfo").textContent="";
@@ -1571,9 +1591,11 @@ async function svUpload(){
     for(let n=0;n<20&&!up.activity_id&&!up.error;n++){await wait(2000);up=await svApi("uploads/"+up.id);}
     if(up.error)throw new Error(/duplicate/i.test(up.error)?"Deze rit staat al in Strava":up.error);
     if(!up.activity_id)throw new Error("Strava is nog bezig, kijk straks in Strava");
-    try{await svApi("activities/"+up.activity_id,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport_type:"VirtualRide",trainer:true})});}catch(e){}
+    /* Virtual ride: Strava may still be busy right after the upload, so try a few times */
+    let vr=false;svPutErr="";
+    for(let n=0;n<4&&!vr;n++){try{await svApi("activities/"+up.activity_id,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({sport_type:"VirtualRide",trainer:true})});vr=true;}catch(e){svPutErr=e.message;await wait(3000);}}
     keptUpdate(t,r=>r.strava=up.activity_id);
-    if(S.length&&S[0].t===t)svDone(up.activity_id);
+    if(S.length&&S[0].t===t){svDone(up.activity_id);if(!vr)$("svInfo").append(" · niet als virtuele rit: "+svPutErr);}
   }catch(e){
     const dup=/al in Strava/.test(e.message);
     if(dup){svDone(null);$("svInfo").textContent="Deze rit stond al in Strava";}
