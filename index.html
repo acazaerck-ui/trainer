@@ -708,8 +708,10 @@ function read(dv){
   if(f&64){recent.push({t:bikeAt,p:power});while(recent.length&&recent[0].t<bikeAt-15000)recent.shift();}
   if(!run){still=cad<5?still+1:0;if(still>=10)autoDone=false;}
   if(run){
-    if(cad<5){idleN++;goN=0;if(idleN>=3)pause();} /* only cadence: the flywheel can still report some power */
-    else if(cad>30&&power>20){goN++;idleN=0;if(goN>=2)resume();}
+    /* pause only after 10 s without pedalling (a short coast or a sip is no pause),
+       but counted from the first second he stopped: those seconds are taken out again */
+    if(cad<5){goN=0;if(!idleAt)idleAt=bikeAt;if(bikeAt-idleAt>=10000)pause(idleAt);} /* only cadence: the flywheel can still report some power */
+    else{idleAt=0;if(cad>30&&power>20){goN++;if(goN>=2)resume();}}
   }
   if((edgeOn()||armed)&&!autoDone&&!run&&!$("start").disabled&&!$("pEnd").classList.contains("show")){
     pedal=(cad>30&&power>20)?pedal+1:0;
@@ -959,7 +961,7 @@ function stopClock(){
 
 /* start by pedalling: with the Edge always; without it after Start (= workout confirmed).
    During a ride it pauses when he stops pedalling and goes on when he pedals again. */
-let paused=null,armed=false,idleN=0,goN=0,segK=0,streak=0,best=0,actx=null;
+let idleAt=0,paused=null,armed=false,idleN=0,goN=0,segK=0,streak=0,best=0,actx=null;
 function arm(){
   if(run)return;
   armed=true;autoDone=false;pedal=0;bias=1;$("bVal").textContent="100%";$("rideLab").textContent="";$("start").textContent="Klaar ✓";target(tw(WORKOUT[0]));
@@ -969,7 +971,12 @@ function arm(){
 function pause(at){
   if(!run||paused||edgeOn())return;
   if(isTest()&&i>=1){end(false);return;}
-  paused=at||Date.now();$("ringWrap").classList.add("paused");$("leftLab").textContent="pauze, trap verder";
+  paused=at||Date.now();
+  /* seconds already recorded after the moment he stopped do not count */
+  const cut=S.findIndex(x=>Date.parse(x.t)>paused);
+  if(cut>0){const gone=S.splice(cut);secs-=gone.length;kj-=gone.reduce((a,x)=>a+(x.p||0),0)/1000;dist=S[S.length-1].d;}
+  $("rideT").textContent=$("tt").textContent=hms(secs);
+  $("ringWrap").classList.add("paused");$("leftLab").textContent="pauze, trap verder";
   note("Pauze. Trap verder om te hervatten.");
 }
 function resume(){
@@ -995,7 +1002,7 @@ const segN=len=>len>=480?Math.round(len/300):1;
 
 function go(){
   if(run)return;
-  paused=null;armed=false;idleN=goN=0;segK=0;streak=0;best=0;lastSay=Date.now();testLow=0;
+  paused=null;armed=false;idleN=goN=0;idleAt=0;segK=0;streak=0;best=0;lastSay=Date.now();testLow=0;
   $("start").textContent="Start";$("ringWrap").classList.remove("paused");
   steady();
   stopClock();
