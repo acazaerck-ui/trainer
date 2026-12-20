@@ -632,7 +632,14 @@ const STAT='00002ada-0000-1000-8000-00805f9b34fb';
 let ftmsLog=[],statW=null;
 const onStat=e=>{
   const v=e.target.value,op=v.getUint8(0),x={s:run?secs:-1,op,at:Date.now()};
-  if(op===0x08&&v.byteLength>=3){x.w=v.getInt16(1,true);statW=x.w;}
+  if(op===0x08&&v.byteLength>=3){x.w=v.getInt16(1,true);statW=x.w;
+    const now=Date.now();
+    if(run&&!edgeOn()&&cp&&wantW!==null&&!ourW.some(o=>Math.abs(o.w-x.w)<=2)){
+      foreignN++;
+      if(now-foreignSaid>60000){foreignSaid=now;note("Een ander toestel stuurt de Tacx ("+x.w+" W). Zet de slimme trainer op je Edge uit.",9000);}
+      if(now-foreignFix>1000){foreignFix=now;ergSent(wantW);cpSend(ergBytes(wantW));}
+    }}
+  if((op===0xFF||op===0x01)&&run)retake();   /* control permission lost, or the Tacx was reset */
   ftmsLog.push(x);if(ftmsLog.length>300)ftmsLog.shift();
   try{localStorage.setItem("ftmsLog",JSON.stringify(ftmsLog));}catch(e){}
   $("tacxStat").textContent="Tacx: "+(statW!==null?"doel "+statW+" W":ftmsLog.length+" meldingen");
@@ -652,7 +659,7 @@ async function trainerSetup(d){
   if(!edgeOn()){
     try{const c=await s.getCharacteristic(CPCH);c.addEventListener('characteristicvaluechanged',onCp);await c.startNotifications();cp=c;}catch(e){cp=null;}
     if(cp&&!await cpSend(new Uint8Array([0x00])))cp=null;
-    if(cp&&wantW!==null)cpSend(ergBytes(wantW));
+    if(cp&&wantW!==null){ergSent(wantW);cpSend(ergBytes(wantW));}
   }
   $("dot").classList.add("live");
   btnState("connect","ok","Trainer ✓");
@@ -669,9 +676,10 @@ function trainerReady(d){
 }
 function trainerWatch(d){
   tDev=d;
-  d.ongattserverdisconnected=()=>{
-    d.__ready=false;
+  d.ongattserverdisconnected=d.__lost=()=>{
     if(d!==tDev)return;
+    if(!d.__ready&&d.__busy)return;   /* already on it */
+    d.__ready=false;
     cp=null;power=0;cad=0;spd=0;pedal=0;pBuf=[];face();
     $("dot").classList.remove("live");
     btnState("connect","lost","Trainer weg…");
@@ -704,7 +712,7 @@ function read(dv){
   if(f&4){cad=dv.getUint16(o,true)/2;o+=2;}
   if(f&8)o+=2; if(f&16)o+=3; if(f&32)o+=2;
   if(f&64){power=dv.getInt16(o,true);o+=2;pBuf.push({t:Date.now(),p:power});spd=virtSpeed(power);}
-  bikeAt=Date.now();
+  bikeAt=Date.now();lastCad=cad;staleKick=false;
   if(f&64){recent.push({t:bikeAt,p:power});while(recent.length&&recent[0].t<bikeAt-15000)recent.shift();}
   if(!run){still=cad<5?still+1:0;if(still>=10)autoDone=false;}
   if(run){
@@ -782,7 +790,19 @@ function setBias(d){
   if(run&&!edgeOn())target(tw(WORKOUT[i]));
   face();
 }
-async function target(w){wantW=w;if(!cp||edgeOn())return;await cpSend(ergBytes(w));}
+async function target(w){wantW=w;ergSent(w);if(!cp||edgeOn())return;await cpSend(ergBytes(w));}
+/* against watts dropping away (GitHub/fora, 20 dec 2026):
+   - the target goes to the Tacx again every 20 s, even unchanged (a trainer can forget it without saying so)
+   - lost control or a reset of the Tacx: ask for control again and send the target again
+   - a target we did not send = another device (an Edge as smart trainer) steers too: say so and put ours back
+   - no readings for 6 s while he was pedalling, with Bluetooth still "connected": connect again */
+let ergAt=0,ourW=[],foreignN=0,foreignSaid=0,foreignFix=0,staleKick=false,lastCad=0;
+function ergSent(w){ergAt=Date.now();ourW.push({w,t:ergAt});ourW=ourW.filter(x=>ergAt-x.t<5000||x===ourW[ourW.length-1]);}
+async function retake(){
+  if(!cp||edgeOn()||wantW===null)return;
+  await cpSend(new Uint8Array([0x00]));
+  ergSent(wantW);cpSend(ergBytes(wantW));
+}
 
 /* block buttons (only when the iPad steers): back = restart this block, or the previous one in the first 10 s
    (so a skip by mistake is undone by tapping back at once); +1 min = this block a minute longer; skip = next block.
@@ -1013,6 +1033,7 @@ function go(){
   $("pStart").classList.remove("show");
   if(edgeOn())guess={};   /* the Edge runs the workout: start from the chosen card and check it on the way */
   WORKOUT.forEach(s=>{if(s.plus){s.min-=s.plus;delete s.plus;}});
+  foreignN=0;foreignSaid=0;staleKick=false;
   jump=false;soft=null;upBeep=-1;bs=prevBs=null;prevUntil=0;calTip=false;$("nextUp").classList.remove("in");$("blkAvg").textContent="";
   run=true;t0=Date.now();i=0;sT0=Date.now();S=[];zoneS=0;secs=0;kj=0;dist=0;half=last=false;total=planT=sumT();
   $("start").disabled=true;$("stop").disabled=false;
@@ -1046,7 +1067,7 @@ function end(done){
   $("planInfo").textContent=pm?pm.msg:"";
   if(pm&&pm.test){$("sZone").previousElementSibling.textContent="FTP-schatting";$("sZone").textContent=pm.ftp?pm.ftp+" W":"--";$("sWorst").textContent=pm.best?"75% van je beste minuut ("+pm.best+" W)":"";}
   svEnd(true);
-  $("statInfo").textContent=ftmsLog.length?statSummary():"";
+  $("statInfo").textContent=(foreignN?"Let op: een ander toestel zette "+foreignN+" keer een eigen wattdoel. Zet de slimme trainer op je Edge uit. ":"")+(ftmsLog.length?statSummary():"");
   if(done)say(cheer()?pick(FIN):"Rit gedaan.");
 }
 /* title and a different funny description after every ride, built from the ride's own numbers */
@@ -1152,6 +1173,9 @@ function showSummary(title){
 
 function tick(){
   const now=Date.now();
+  if(tDev&&tDev.__ready&&!staleKick&&lastCad>30&&bikeAt&&now-bikeAt>6000&&tDev.__lost){
+    staleKick=true;try{tDev.gatt.disconnect();}catch(e){}tDev.__lost();
+  }
   if(paused){face();return;}
   autoGuess(now);
   if(now-bikeAt>3000){
@@ -1190,6 +1214,8 @@ function tick(){
     if(isTest())say("Nu "+tw(s)+" watt.");else
     say(pick(NEXT)+" Nu "+s.min+" minuten "+s.name.replace(/^\d+ · /,"").toLowerCase()+", cadans rond "+mid+(n>1?", in "+n+" stukjes.":"."));
   }else if(k>segK){segK=k;chime();say(pick(STUK)+" Nog "+(n-k)+(n-k===1?" stukje":" stukjes")+" in dit blok.");}
+  /* keepalive: the same target again every 20 s */
+  if(!edgeOn()&&cp&&wantW!==null&&now-ergAt>=20000){ergSent(wantW);cpSend(ergBytes(wantW));}
   /* after a pause: ramp the target from 60% to 100% in 5 steps of 5 s */
   if(soft){const st=Math.min(5,Math.floor((now-soft)/5000)),w=Math.round(tw(s)*(.6+.08*st));
     if(w!==wantW)target(w);if(st>=5)soft=null;}
