@@ -80,6 +80,18 @@ input[type=checkbox]{width:auto;padding:0}
 .bias.blk button{width:auto;min-width:44px;padding:0 12px;font-size:15px}
 /* what comes next (last 15 s of a block) and how the block went (a few s after a change) */
 .leftcol{position:relative}
+/* cadence as big as it matters: next to the watts, with its target and arrow (dec 2026) */
+.duo{display:flex;align-items:baseline;gap:clamp(24px,4vw,56px)}
+.cadcol{white-space:nowrap}
+.cadcol #cdBig{font-size:clamp(56px,min(10vw,13vh),150px);line-height:.95}
+.cadcol .rpmgoal,.pgoal{margin:6px 0 0;font-size:clamp(17px,2vw,24px);color:var(--mute)}
+.pgoal b{color:var(--paper);font-weight:600}
+.pgoal .bad{color:var(--over);font-weight:600}
+.cadcol .hint2{font-size:clamp(16px,1.9vw,22px);margin:2px 0 0}
+.hint2.up{color:var(--under)}
+/* while riding, the connected buttons and Volledig step aside; a lost device shows up again */
+body.riding .bar button.ok,body.riding #full{display:none}
+.blkno{color:var(--mute);font-size:14px}
 .nextup{position:absolute;left:0;bottom:100%;margin-bottom:12px;background:var(--slab);border-radius:16px;padding:10px 16px;
         font-size:clamp(15px,1.8vw,20px);line-height:1.35;opacity:0;transform:translateY(6px);transition:opacity .35s,transform .35s;pointer-events:none;max-width:100%}
 .nextup.in{opacity:1;transform:none}
@@ -90,7 +102,7 @@ input[type=checkbox]{width:auto;padding:0}
 .rpmgoal{font-size:clamp(15px,1.7vw,20px);color:var(--mute);margin-bottom:8px}
 .rpmgoal b{color:var(--paper);font-weight:600}
 .hint2{font-size:clamp(22px,2.8vw,34px);font-weight:600;color:var(--over);min-height:1.2em;margin-bottom:6px}
-.c-under{color:var(--over)!important}.c-on{color:var(--on)!important}.c-over{color:var(--over)!important}
+.c-under{color:var(--under)!important}.c-on{color:var(--on)!important}.c-over{color:var(--over)!important}
 
 /* the band: scale is relative to the target, so 5 watt always looks like 5 watt */
 .band{grid-column:1/-1;position:relative;height:46px}
@@ -99,7 +111,7 @@ input[type=checkbox]{width:auto;padding:0}
 .mark{position:absolute;top:0;bottom:0;width:5px;border-radius:3px;background:#fff;
       transform:translateX(-3px);transition:left 1.2s cubic-bezier(.25,.8,.3,1)}
 .ends{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);position:absolute;left:0;right:0;bottom:0}
-.goal{position:absolute;top:0;font-size:12px;color:var(--mute);transform:translateX(-50%);white-space:nowrap}
+.goal{position:absolute;top:0;font-size:12px;color:var(--mute);transform:translateX(-50%);white-space:nowrap;visibility:hidden} /* the target now stands big under the watts */
 .goal.ergbad{color:var(--over);font-weight:600;font-size:14px}
 
 /* ── coach ─────────────────────────────────── */
@@ -112,7 +124,7 @@ input[type=checkbox]{width:auto;padding:0}
 
 /* ── profile + footer ──────────────────────── */
 #profile{flex:0 0 auto;display:block;width:calc(100% - 44px);margin:10px 22px 0;height:clamp(64px,12vh,170px)}
-.feet{flex:0 0 auto;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;padding:12px 22px 18px}
+.feet{flex:0 0 auto;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;padding:12px 22px 18px}
 .feet small{font-size:.5em;font-weight:500;color:var(--mute);margin-left:3px;letter-spacing:0}
 .feet>div{padding:12px 16px;background:var(--slab);border-radius:16px}
 .feet b{display:block;font-family:var(--round);font-size:clamp(20px,2.6vw,32px);font-weight:600;letter-spacing:-.01em}
@@ -225,7 +237,7 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
   <span class="dot" id="dot" hidden></span><span class="st" id="st"></span>
   <span class="dot hr" id="hrDot" hidden></span><span class="st" id="hrSt"></span>
   <span class="st" id="tacxStat" title="Test: statusmeldingen van de Tacx (FTMS 0x2ADA)"></span>
-  <span class="barName" id="barName"></span>
+  <span class="barName" id="barName"></span><span class="blkno" id="blkNo"></span>
   <span class="grow"></span><select id="pick" hidden></select><input type="checkbox" id="edge" hidden>
   <button id="setup" aria-label="Instellingen" title="Instellingen">⚙︎</button>
   <button id="full">Volledig</button>
@@ -238,15 +250,16 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
 <div class="stage">
   <div class="leftcol">
     <div class="nextup" id="nextUp"></div>
-    <div class="lab">Vermogen</div>
-    <div class="num" id="pw">0</div>
+    <div class="duo">
+      <div><div class="lab">Vermogen</div><div class="num" id="pw">0</div><div class="pgoal" id="pGoal"></div></div>
+      <div class="cadcol"><div class="lab">Cadans</div><div class="num" id="cdBig">0</div>
+        <div class="rpmgoal" id="rpmgoal"></div><div class="hint2" id="cadHint"></div></div>
+    </div>
     <div class="lab blkavg" id="blkAvg"></div>
   </div>
   <div class="right">
     <div class="block" id="block">Klaar om te starten</div>
     <div class="segs" id="segs"></div>
-    <div class="rpmgoal" id="rpmgoal"></div>
-    <div class="hint2" id="cadHint"></div>
     <div class="ringwrap" id="ringWrap">
       <svg viewBox="0 0 100 100" aria-hidden="true"><circle id="ringBg" cx="50" cy="50" r="44"/><circle id="ringArc" cx="50" cy="50" r="44" stroke-dasharray="276.5" stroke-dashoffset="0"/></svg>
       <div class="num" id="left">0:00</div>
@@ -269,7 +282,7 @@ label.sw{font-size:13px;color:var(--mute);display:inline-flex;align-items:center
 <div class="feet">
   <div><span class="lab">Rit</span><b id="rideT">0:00</b><span class="statinfo" id="rideOf" style="margin:2px 0 0;display:block"></span></div>
   <span id="tt" hidden>0:00</span>
-  <div><span class="lab">Cadans</span><b><span id="cd">0</span><small>rpm</small></b></div>
+  <div hidden><span class="lab">Cadans</span><b><span id="cd">0</span><small>rpm</small></b></div>
   <div><span class="lab">Hartslag</span><b><span id="hr">--</span><small>bpm</small></b><span class="zpill" id="hrZone">--</span></div>
   <div><span class="lab">Snelheid</span><b><span id="spd">0,0</span><small>km/u</small></b></div>
   <div><span class="lab">Afstand</span><b><span id="dist">0,00</span><small>km</small></b></div>
@@ -437,7 +450,7 @@ let cp=null,run=false,t0=0,i=0,sT0=0,S=[],power=0,cad=0,timer=null,
     zoneS=0,secs=0,kj=0,lastSay=0,half=false,last=false,total=0,
     hr=0,hrAt=0,spd=0,dist=0,pedal=0,autoDone=false;
 
-const COL={under:"#ff453a",on:"#30d158",over:"#ff453a",idle:"#8e8e93"};
+const COL={under:"#0a84ff",on:"#30d158",over:"#ff453a",idle:"#8e8e93"};
 /* heart rate zones in bpm (upper limits Z1 to Z4), same as his Forerunner 965: %LTHR with LTHR 177
    (63-77-88-94-102%), and Garmin's zone colours */
 const HRZ=[136,155,165,180];
@@ -918,11 +931,15 @@ function face(){
   $("pw").textContent=p3||"0";
   $("cd").textContent=cad?Math.round(cad):"0";
   const rg=run?WORKOUT[i].rpm:null;
-  ["cd"].forEach(id=>{const el=$(id);el.classList.remove("c-under","c-on","c-over");
+  $("cdBig").textContent=cad?Math.round(cad):"0";
+  document.body.classList.toggle("riding",!!run);
+  $("blkNo").textContent=run?"· blok "+(i+1)+" van "+WORKOUT.length:"";
+  $("pGoal").innerHTML="";
+  ["cd","cdBig"].forEach(id=>{const el=$(id);el.classList.remove("c-under","c-on","c-over");
     if(rg&&cad)el.classList.add(cad<rg[0]?"c-under":cad>rg[1]?"c-over":"c-on");});
-  $("rpmgoal").innerHTML=rg?`cadans <b>${rg[0]} tot ${rg[1]}</b> rpm`:"";
+  $("rpmgoal").innerHTML=rg?`doel <b>${rg[0]}–${rg[1]}</b> rpm`:"";
   const dir=rg&&cad?(cad<rg[0]?1:cad>rg[1]?-1:0):0;
-  $("cadHint").textContent=dir>0?"▲ sneller trappen":dir<0?"▼ trager trappen":"";
+  $("cadHint").textContent=dir>0?"▲ sneller trappen":dir<0?"▼ trager trappen":"";$("cadHint").classList.toggle("up",dir>0);
   const h=hrNow();$("hr").textContent=h||"--";hrZone(h);
   $("spd").textContent=nl(spd,1);$("dist").textContent=nl(dist/1000,2);
   if(!run){
@@ -942,6 +959,7 @@ function face(){
   $("zone").style.width=(pos(t*1.05)-pos(t*.95))+"%";
   $("mark").style.left=pos(markP)+"%";
   $("goal").style.left=pos(t)+"%";const ergBad=!edgeOn()&&(!cp||!ergOk);$("goal").textContent="doel "+t+(ergBad?" · ERG weg":"");$("goal").classList.toggle("ergbad",ergBad);
+  $("pGoal").innerHTML=`doel <b>${t} W</b>`+(ergBad?` <span class="bad">· ERG weg</span>`:"");
   $("e0").textContent=Math.round(lo);$("e1").textContent=Math.round(hi);
 }
 
@@ -952,11 +970,14 @@ function draw(){
   cv.width=W*r;cv.height=H*r;cx.setTransform(r,0,0,r,0,0);cx.clearRect(0,0,W,H);
   const T=sumT(),mx=Math.max(...WORKOUT.map(s=>s.watt),...S.map(s=>s.p),1)*1.25;
   let c=0;
+  /* blocks in Garmin's power zone colours (same as the heart-rate pill), % of FTP from the plan, else 200 W */
+  let F=200;try{F=(PLAN&&planState().ftp)||200;}catch(e){}
+  const zc=w=>{const p=w/F;return p<=.55?[142,142,147]:p<=.75?[10,132,255]:p<=.90?[48,209,88]:p<=1.05?[255,159,10]:[255,69,58];};
   WORKOUT.forEach((s,n)=>{
-    const x=c/T*W,w=s.min*60/T*W,h=s.watt/mx*(H-14);
-    cx.fillStyle=n<i?"#1c1c1e":n===i?"#3a3a3c":"#161618";
+    const x=c/T*W,w=s.min*60/T*W,h=s.watt/mx*(H-14),z=zc(s.watt);
+    cx.fillStyle=`rgba(${z},${n<i?.18:n===i?.6:.35})`;
     cx.fillRect(x,H-h,w-2,h);
-    cx.fillStyle=n===i?"#30d158":"#3a3a3c";
+    cx.fillStyle=`rgba(${z},${n<i?.4:1})`;
     cx.fillRect(x,H-h,w-2,3);
     if(w>42){cx.fillStyle=n===i?"#ffffff":"#8e8e93";cx.font="600 12px -apple-system,sans-serif";
              cx.fillText(s.watt,x+6,H-h+16);}
